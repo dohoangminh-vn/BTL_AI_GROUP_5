@@ -5,11 +5,11 @@ This repository provides you with a detailed guide on how to training and build 
 ## Installation
 
 ```bash
-  git clone https://github.com/Marsmallotr/License-Plate-Recognition.git
+  git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
   cd License-Plate-Recognition
 
   # install dependencies using pip 
-  pip install -r ./requirement.txt
+  pip install -r ./requirements.txt
 ```
 
 - **Pretrained model** provided in ./model folder in this repo 
@@ -17,6 +17,15 @@ This repository provides you with a detailed guide on how to training and build 
 - **Download yolov5 (old version) from this link:** [yolov5 - google drive](https://drive.google.com/file/d/1g1u7M4NmWDsMGOppHocgBKjbwtDA-uIu/view?usp=sharing)
 
 - Copy yolov5 folder to project folder
+
+- Cài môi trường ảo | Install virtual environment
+```bash
+  # Tạo môi trường ảo tên là 'venv'
+  C:\Users\Thinkpad\AppData\Local\Programs\Python\Python310\python.exe -m venv venv
+
+  # Kích hoạt môi trường ảo
+  .\venv\Scripts\activate
+```
 
 ## Run License Plate Recognition
 
