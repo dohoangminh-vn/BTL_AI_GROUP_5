@@ -8,7 +8,8 @@ import os
 import time
 import argparse
 import function.helper as helper
-
+import warnings
+warnings.filterwarnings("ignore")
 # load model
 yolo_LP_detect = torch.hub.load('yolov5', 'custom', path='model/LP_detector_nano_61.pt', force_reload=True, source='local')
 yolo_license_plate = torch.hub.load('yolov5', 'custom', path='model/LP_ocr_nano_62.pt', force_reload=True, source='local')
