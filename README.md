@@ -7,6 +7,10 @@ This repository provides you with a detailed guide on how to training and build 
 ```bash
   git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
 ```
+- Tải python 3.10 để tạo môi trường ảo, tải bằng chrome rồi cài đặt python 3.10
+```bash
+https://www.python.org/ftp/python/3.10.0/python-3.10.0-amd64.exe
+```
 
 - Cài môi trường ảo | Install virtual environment
 ```bash
@@ -15,6 +19,8 @@ This repository provides you with a detailed guide on how to training and build 
 
   # Kích hoạt môi trường ảo
   .\venv\Scripts\activate
+
+  # Hiện lên (venv) là thành công
 ```
 - Cài đặt thư viện
 ```bash
