@@ -6,17 +6,7 @@ This repository provides you with a detailed guide on how to training and build 
 
 ```bash
   git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
-  cd License-Plate-Recognition
-
-  # install dependencies using pip 
-  pip install -r ./requirements.txt
 ```
-
-- **Pretrained model** provided in ./model folder in this repo 
-
-- **Download yolov5 (old version) from this link:** [yolov5 - google drive](https://drive.google.com/file/d/1g1u7M4NmWDsMGOppHocgBKjbwtDA-uIu/view?usp=sharing)
-
-- Copy yolov5 folder to project folder
 
 - Cài môi trường ảo | Install virtual environment
 ```bash
@@ -26,6 +16,15 @@ This repository provides you with a detailed guide on how to training and build 
   # Kích hoạt môi trường ảo
   .\venv\Scripts\activate
 ```
+- Cài đặt thư viện
+```bash
+  # install dependencies using pip 
+  pip install -r ./requirements.txt
+
+  # khả năng sẽ bị thiếu nên chạy thêm dòng sau
+  pip install Pillow opencv-python numpy ipython pandas requests PyYAML tqdm matplotlib seaborn
+```
+
 
 ## Run License Plate Recognition
 
