@@ -2,6 +2,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
+from qdrant_client import QdrantClient
+import os
 
 from backend.api.routes import detect, owners
 from backend.db.database import close_pool, init_pool
@@ -30,6 +33,18 @@ app.add_middleware(
 
 app.include_router(detect.router, prefix="/api", tags=["Nhận diện"])
 app.include_router(owners.router, prefix="/api", tags=["Tra cứu chủ xe"])
+
+# Initialize Prometheus Instrumentator
+Instrumentator().instrument(app).expose(app)
+
+# Initialize Qdrant Client (for Vector DB requirement)
+# Connect to Qdrant using the environment variable from Docker, or fallback to local
+QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
+try:
+    qdrant = QdrantClient(host=QDRANT_HOST, port=6333)
+    # This will be used later for license plate fuzzy searching/embeddings
+except Exception as e:
+    print(f"Warning: Could not connect to Qdrant: {e}")
 
 
 @app.get("/health", tags=["System"])

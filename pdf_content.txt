@@ -1,0 +1,199 @@
+KẾ HOẠCH CHI TIẾT THỰC HIỆN BÀI TẬP LỚN
+Môn: Thực hành phát triển hệ thống trí tuệ nhân tạo (2025-2026)
+Đề tài: Hệ thống Nhận diện Biển số xe & Kiểm tra Thông tin Chủ xe (YOLOv5)
+Nhóm: 05 Thành viên
+Hạn nộp: 27/05/2026
+BẢNG PHÂN CHIA CÔNG VIỆC CHI TIẾT
+Mã CV Tên công việc Mục tiêu Mô tả chi tiết Ý nghĩa thực tế
+TUẦN 1: THIẾT LẬP HẠ TẦNG VÀ ĐÓNG GÓI LÕI AI (28/04 - 05/05)
+1.1 Khởi tạo hạ tầng
+ảo hóa Docker
+Xây dựng môi trường vận
+hành thống nhất.
+Sử dụng Docker Compose để khởi chạy sẵn các
+container dịch vụ: PostgreSQL, MinIO và
+Redis. Thiết lập mạng nội bộ để các dịch vụ
+này kết nối được với nhau.
+Giúp hệ thống cài đặt siêu nhanh
+và hoạt động ổn định trên mọi máy
+tính.
+1.2 Đóng gói lõi xử
+lý YOLOv5
+Tích hợp mô hình nhận
+diện vào kiến trúc chung.
+Chuyển đổi mã nguồn YOLOv5 (đã test trên
+PyCharm) thành một hàm (function) trong
+project. Đảm bảo mô hình nhận ảnh đầu vào
+từ API và trả về tọa độ biển số thay vì chạy
+thủ công.
+Tự động hóa việc quan sát và xác
+định vị trí biển số xe từ hình ảnh
+mà không cần con người can thiệp.
+1.3 Tích hợp module
+đọc ký tự (OCR)
+Số hóa dữ liệu hình ảnh
+thành văn bản.
+Cài đặt và cấu hình thư viện OCR để trích
+xuất nội dung văn bản từ vùng biển số đã được
+YOLOv5 tìm thấy. Kết nối kết quả này vào
+luồng xử lý chính.
+Chuyển đổi thông tin từ dạng ảnh
+sang chữ viết để máy tính có thể
+lưu trữ và tra cứu tự động.
+1.4 Thiết kế cấu trúc
+cơ sở dữ liệu
+Định hình khung lưu trữ
+thông tin hệ thống.
+Khởi tạo các bảng dữ liệu trong PostgreSQL:
+Bảng Owners lưu thông tin định danh chủ xe
+và bảng History lưu lịch sử xe ra vào cổng.
+Tạo nền tảng quản lý dữ liệu khoa
+học, giúp tra cứu thông tin chính
+xác, không nhầm lẫn.
+TUẦN 2: PHÁT TRIỂN BACKEND VÀ LƯU TRỮ (06/05 - 12/05)
+Tiếp theo trang sau...
+1
+Mã CV Tên công việc Mục tiêu Mô tả chi tiết Ý nghĩa thực tế
+2.1 Xây dựng API
+trung tâm
+(FastAPI)
+Thiết lập hệ điều hành
+trung tâm cho ứng dụng.
+Sử dụng FastAPI viết các cổng giao tiếp
+(Endpoints). Tiếp nhận yêu cầu gửi ảnh từ
+Web, gọi hàm xử lý AI Core ở tuần 1 và điều
+phối kết quả trả về.
+Tạo ra cổng giao diện siêu tốc giúp
+người dùng tương tác với AI thông
+qua trình duyệt web.
+2.2 Triển khai lưu
+trữ hình ảnh
+(MinIO)
+Xây dựng kho lưu trữ tệp
+tin phương tiện.
+Cấu hình dịch vụ MinIO để tiếp nhận và quản
+lý các tệp tin hình ảnh gốc và ảnh biển số xe.
+Lưu lại đường dẫn (URL) vào Database để
+phục vụ tra cứu.
+Lưu trữ bằng chứng hình ảnh thực
+tế, giúp quản lý đối soát khi phát
+hiện sự cố (va chạm, vi phạm).
+2.3 Thiết lập hàng
+đợi xử lý (Redis)
+Tối ưu hóa hiệu suất và
+khả năng chịu tải.
+Cài đặt Redis làm lớp đệm hàng đợi (Message
+Queue). Khi có yêu cầu, AI sẽ nhặt ảnh từ
+hàng đợi để xử lý tuần tự dưới nền
+(background process).
+Giúp hệ thống luôn mượt mà,
+không bị treo máy vào các khung
+giờ cao điểm có lượng xe lớn vào
+cổng cùng lúc.
+2.4 Hoàn thiện logic
+đối soát danh
+tính
+Kết nối dữ liệu nhận diện
+với thông tin định danh.
+Viết code để sau khi AI đọc xong biển số, hệ
+thống thực hiện lệnh SQL truy vấn vào
+Database để tìm và trả về thông tin tên chủ xe
+tương ứng.
+Giúp nhân viên bảo hệ/quản trị
+biết ngay danh tính người sử dụng
+xe để thực hiện thủ tục kiểm soát
+an ninh.
+TUẦN 3: GIAO DIỆN VÀ HỆ THỐNG GIÁM SÁT (13/05 - 19/05)
+3.1 Phát triển giao
+diện theo dõi
+(User UI)
+Trực quan hóa kết quả xử
+lý thời gian thực.
+Xây dựng màn hình hiển thị dành cho nhân
+viên trực cổng: hiển thị ảnh chụp xe và các
+thông tin định danh ngay khi hệ thống phát
+hiện có xe đi qua.
+Biến dữ liệu kỹ thuật khó hiểu
+thành thông tin hình ảnh rõ ràng
+giúp nhân viên bảo vệ làm việc
+hiệu quả.
+3.2 Phát triển giao
+diện quản trị
+(Admin UI)
+Cung cấp công cụ quản trị
+dữ liệu lịch sử.
+Xây dựng trang danh sách lịch sử xe ra vào và
+trang quản lý thông tin chủ xe (Thêm cư dân
+mới, sửa thông tin định danh).
+Thay thế số sách thủ công bằng
+nhật ký điện tử, giúp việc tìm kiếm
+lịch sử xe chỉ mất vài giây.
+3.3 Cài đặt hệ thống
+giám sát
+(Monitoring)
+Theo dõi trạng thái vận
+hành của máy chủ.
+Tích hợp Prometheus để tự động thu thập các
+chỉ số về tài nguyên hệ thống (tải CPU, RAM,
+số lượng yêu cầu xử lý thành công).
+Đảm bảo hệ thống hoạt động ổn
+định 24/7, phát hiện sớm các nguy
+cơ quá tải phần cứng để xử lý kịp
+thời.
+3.4 Trực quan hóa
+Dashboard
+(Grafana)
+Phân tích xu hướng dữ
+liệu dưới dạng biểu đồ.
+Kết nối dữ liệu từ Postgres vào Grafana để vẽ
+biểu đồ thống kê: "Lượng xe theo giờ", "Tỷ lệ
+xe cư dân/người lạ".
+Cung cấp báo cáo tổng thể về hiệu
+suất hoạt động, hỗ trợ ban quản lý
+trong việc điều phối nhân sự bãi xe.
+TUẦN 4: KIỂM THỬ, ĐÓNG GÓI VÀ BÀN GIAO (20/05 - 27/05)
+Tiếp theo trang sau...
+2
+Mã CV Tên công việc Mục tiêu Mô tả chi tiết Ý nghĩa thực tế
+4.1 Kiểm thử tích
+hợp toàn diện
+Đảm bảo hệ thống hoạt
+động ổn định không lỗi.
+Chạy thử nghiệm hệ thống xuyên suốt từ lúc
+nhận ảnh đến lúc lưu trữ và hiển thị kết quả ở
+nhiều kịch bản khác nhau.
+Mang lại sự an tâm tuyệt đối về
+chất lượng và độ chính xác của sản
+phẩm khi nộp bài cho giảng viên.
+4.2 Đóng gói sản
+phẩm Docker
+Hoàn thiện quy trình
+"Một lệnh chạy ngay".
+Gom toàn bộ mã nguồn Backend, Frontend và
+AI vào một khối Docker cuối cùng, tối ưu cấu
+hình để dung lượng nhẹ nhất.
+Giúp giảng viên dễ dàng khởi động
+hệ thống mà không cần cài đặt bất
+cứ thư viện nào khác ngoài Docker.
+4.3 Biên soạn tài liệu
+(README)
+Xây dựng hồ sơ thuyết
+minh dự án bài bản.
+Viết hướng dẫn cài đặt, mô tả sơ đồ kiến trúc
+tầng lớp và giải thích luồng hoạt động chính
+của hệ thống.
+Giúp người dùng/giảng viên nắm
+bắt được giá trị dự án và tự mình
+vận hành thành công hệ thống.
+4.4 Sản xuất video
+demo
+Chứng minh thực tế năng
+lực của dự án.
+Quay video trình diễn các tính năng: nhận
+dạng biển số thực tế, lưu kho ảnh chứng cứ,
+quản lý chủ xe và biểu đồ thống kê.
+Cung cấp cái nhìn trực quan và
+thuyết phục nhất về thành quả của
+nhóm 5 người, đảm bảo điểm số tối
+đa.
+3
