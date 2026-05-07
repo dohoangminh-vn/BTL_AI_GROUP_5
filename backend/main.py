@@ -13,6 +13,11 @@ from backend.db.database import close_pool, init_pool
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_pool()
+    # Preload AI models at startup for faster first detection
+    print("Preloading YOLOv5 models...")
+    from backend.core.lp_detector import _load_models
+    _load_models()
+    print("Models loaded successfully!")
     yield
     await close_pool()
 

@@ -8,11 +8,11 @@ _pool = None
 async def init_pool():
     global _pool
     _pool = await asyncpg.create_pool(
-        host="localhost",
+        host=os.getenv("POSTGRES_HOST", "localhost"),
         port=int(os.getenv("POSTGRES_PORT", 5432)),
         user=os.getenv("POSTGRES_USER", "admin"),
         password=os.getenv("POSTGRES_PASSWORD", "admin123"),
-        database=os.getenv("POSTGRES_DB", "license_plate_db"),
+        database=os.getenv("POSTGRES_DB", "btl_db"),
         min_size=2,
         max_size=10,
     )

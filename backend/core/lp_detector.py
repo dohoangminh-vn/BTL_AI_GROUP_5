@@ -41,6 +41,13 @@ def detect_from_image(image: np.ndarray) -> dict:
     _load_models()
     img = image.copy()
 
+    # Resize large images for faster processing
+    max_dim = 1280
+    h_orig, w_orig = img.shape[:2]
+    if max(h_orig, w_orig) > max_dim:
+        scale = max_dim / max(h_orig, w_orig)
+        img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)))
+
     plates = _detector_model(img, size=640)
     list_plates = plates.pandas().xyxy[0].values.tolist()
 
@@ -64,6 +71,18 @@ def detect_from_image(image: np.ndarray) -> dict:
 
             cv2.rectangle(img, (x, y), (x + w, y + h), (0, 0, 225), 2)
 
+            # Try without deskew first (fastest path)
+            lp = read_plate(_ocr_model, crop_img)
+            if lp != "unknown":
+                result_plate = lp
+                result_bbox = [x, y, w, h]
+                result_conf = conf
+                cv2.putText(img, lp, (x, y - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
+                break
+
+            # Fallback: try deskew combinations (only if direct read failed)
+            found = False
             for cc in range(0, 2):
                 for ct in range(0, 2):
                     lp = read_plate(_ocr_model, deskew(crop_img, cc, ct))
@@ -73,9 +92,12 @@ def detect_from_image(image: np.ndarray) -> dict:
                         result_conf = conf
                         cv2.putText(img, lp, (x, y - 10),
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
+                        found = True
                         break
-                if result_plate:
+                if found:
                     break
+            if found:
+                break
 
     return {
         "license_plate": result_plate,

@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import uuid
 from datetime import datetime
@@ -14,13 +15,28 @@ def get_client() -> Minio:
     global _client
     if _client is None:
         _client = Minio(
-            f"localhost:{os.getenv('MINIO_PORT', '9000')}",
-            access_key=os.getenv("MINIO_ROOT_USER", "minioadmin"),
-            secret_key=os.getenv("MINIO_ROOT_PASSWORD", "minioadmin123"),
+            os.getenv("MINIO_ENDPOINT", f"localhost:{os.getenv('MINIO_PORT', '9000')}"),
+            access_key=os.getenv("MINIO_ROOT_USER", "admin"),
+            secret_key=os.getenv("MINIO_ROOT_PASSWORD", "admin123"),
             secure=False,
         )
         if not _client.bucket_exists(BUCKET):
             _client.make_bucket(BUCKET)
+
+        # Set bucket policy to allow public read (so browser can load images)
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"AWS": ["*"]},
+                    "Action": ["s3:GetObject"],
+                    "Resource": [f"arn:aws:s3:::{BUCKET}/*"],
+                }
+            ],
+        }
+        _client.set_bucket_policy(BUCKET, json.dumps(policy))
+
     return _client
 
 
@@ -37,5 +53,5 @@ def upload_image(image_bytes: bytes, original_filename: str) -> str:
         content_type=f"image/{ext}",
     )
 
-    port = os.getenv("MINIO_PORT", "9000")
-    return f"http://localhost:{port}/{BUCKET}/{object_name}"
+    # Return URL accessible from the browser via Nginx proxy
+    return f"/minio/{BUCKET}/{object_name}"

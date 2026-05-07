@@ -18,7 +18,7 @@ ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/jpg", "image/webp"}
 
 
 def _get_redis() -> Redis:
-    return Redis(host="localhost", port=int(os.getenv("REDIS_PORT", 6379)))
+    return Redis(host=os.getenv("REDIS_HOST", "localhost"), port=int(os.getenv("REDIS_PORT", 6379)))
 
 
 def _get_queue() -> Queue:
