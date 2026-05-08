@@ -24,7 +24,7 @@ CREATE INDEX IF NOT EXISTS idx_history_detected_at   ON history(detected_at);
 CREATE INDEX IF NOT EXISTS idx_owners_license_plate  ON owners(license_plate);
 
 INSERT INTO owners (full_name, license_plate, phone, address, vehicle_type) VALUES
-    (N'Nguyễn Văn An',   '51A-123.45', '0901234567', N'Hà Nội', 'car'),
-    (N'Trần Thị Bình',   '29B-678.90', '0912345678', N'Hà Nội', 'car'),
-    (N'Lê Hoàng Cường',  '30E-111.22', '0923456789', N'Hà Nội', 'motorbike')
+    ('Nguyễn Văn An',   '51A-123.45', '0901234567', 'Hà Nội', 'car'),
+    ('Trần Thị Bình',   '29B-678.90', '0912345678', 'Hà Nội', 'car'),
+    ('Lê Hoàng Cường',  '30E-111.22', '0923456789', 'Hà Nội', 'motorbike')
 ON CONFLICT (license_plate) DO NOTHING;

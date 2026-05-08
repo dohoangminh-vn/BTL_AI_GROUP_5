@@ -1,7 +1,10 @@
 venv/
 __pycache__/
+.pycache_check/
 .env
 check_cache/
+frontend/node_modules/
+frontend/dist/
 /draw_image.py
 /test.py
 /res.jpg

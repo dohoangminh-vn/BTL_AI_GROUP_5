@@ -3,8 +3,16 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
-from backend.db.crud import find_owner, get_all_history, get_all_owners, get_history, create_owner, update_owner, delete_owner
-from backend.db.database import get_pool
+from ...db.crud import (
+    create_owner,
+    delete_owner,
+    find_owner,
+    get_all_history,
+    get_all_owners,
+    get_history,
+    update_owner,
+)
+from ...db.database import get_pool
 
 router = APIRouter()
 
@@ -44,30 +52,30 @@ async def list_owners():
 @router.get("/owners/{plate}", summary="Tra cứu chủ xe theo biển số")
 async def get_owner(plate: str):
     pool = get_pool()
-    owner = await find_owner(pool, plate)
+    normalized_plate = plate.strip().upper()
+    owner = await find_owner(pool, normalized_plate)
 
     if not owner:
         return {
             "found": False,
-            "license_plate": plate,
+            "license_plate": normalized_plate,
             "owner": None,
             "recent_history": [],
         }
 
-    history = await get_history(pool, plate, limit=5)
+    history = await get_history(pool, normalized_plate, limit=5)
 
     return {
         "found": True,
-        "license_plate": plate,
+        "license_plate": normalized_plate,
         "owner": owner,
         "recent_history": history,
     }
 
 
-@router.post("/owners", summary="Thêm cư dân mới")
+@router.post("/owners", summary="Thêm chủ xe mới")
 async def add_owner(data: OwnerCreate):
     pool = get_pool()
-    # Check duplicate
     existing = await find_owner(pool, data.license_plate)
     if existing:
         raise HTTPException(status_code=409, detail=f"Biển số {data.license_plate} đã tồn tại trong hệ thống")
@@ -80,24 +88,24 @@ async def add_owner(data: OwnerCreate):
         address=data.address,
         vehicle_type=data.vehicle_type,
     )
-    return {"id": owner_id, "message": "Thêm cư dân thành công"}
+    return {"id": owner_id, "message": "Thêm chủ xe thành công"}
 
 
-@router.put("/owners/{owner_id}", summary="Cập nhật thông tin cư dân")
+@router.put("/owners/{owner_id}", summary="Cập nhật thông tin chủ xe")
 async def edit_owner(owner_id: int, data: OwnerUpdate):
     pool = get_pool()
     updated = await update_owner(pool, owner_id, data.model_dump(exclude_none=True))
     if not updated:
-        raise HTTPException(status_code=404, detail="Không tìm thấy cư dân")
+        raise HTTPException(status_code=404, detail="Không tìm thấy chủ xe")
     return {"message": "Cập nhật thành công"}
 
 
-@router.delete("/owners/{owner_id}", summary="Xóa cư dân")
+@router.delete("/owners/{owner_id}", summary="Xóa chủ xe")
 async def remove_owner(owner_id: int):
     pool = get_pool()
     deleted = await delete_owner(pool, owner_id)
     if not deleted:
-        raise HTTPException(status_code=404, detail="Không tìm thấy cư dân")
+        raise HTTPException(status_code=404, detail="Không tìm thấy chủ xe")
     return {"message": "Xóa thành công"}
 
 
@@ -113,5 +121,6 @@ async def list_history(limit: int = 50):
 @router.get("/history/{plate}", summary="Xem lịch sử nhận diện của một biển số")
 async def get_plate_history(plate: str, limit: int = 20):
     pool = get_pool()
-    rows = await get_history(pool, plate, limit=limit)
-    return {"license_plate": plate, "total": len(rows), "history": rows}
+    normalized_plate = plate.strip().upper()
+    rows = await get_history(pool, normalized_plate, limit=limit)
+    return {"license_plate": normalized_plate, "total": len(rows), "history": rows}

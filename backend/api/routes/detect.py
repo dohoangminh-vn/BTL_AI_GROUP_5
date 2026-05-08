@@ -6,11 +6,11 @@ from redis import Redis
 from rq import Queue
 from rq.job import Job, NoSuchJobError
 
-from backend.core.lp_detector import detect_from_bytes
-from backend.db.crud import find_owner, save_history
-from backend.db.database import get_pool
-from backend.services.storage import upload_image
-from backend.worker import process_detection_job
+from ...core.lp_detector import detect_from_bytes
+from ...db.crud import find_owner, save_history
+from ...db.database import get_pool
+from ...services.storage import upload_image
+from ...worker import process_detection_job
 
 router = APIRouter()
 
@@ -25,23 +25,29 @@ def _get_queue() -> Queue:
     return Queue("detect", connection=_get_redis())
 
 
+def _validate_upload(file: UploadFile, image_bytes: bytes):
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Chỉ chấp nhận ảnh jpg/png/webp. Nhận được: {file.content_type}",
+        )
+    if len(image_bytes) == 0:
+        raise HTTPException(status_code=400, detail="File ảnh rỗng")
+
+
 @router.post(
     "/detect",
     summary="Tải ảnh lên, nhận ngay kết quả",
     description="Tải lên ảnh chụp xe, hệ thống tự động đọc biển số và trả về thông tin chủ xe ngay lập tức.",
 )
-async def detect_license_plate(file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe (jpg/png)")):
-    if file.content_type not in ALLOWED_CONTENT_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Chỉ chấp nhận ảnh jpg/png. Nhận được: {file.content_type}",
-        )
-
+async def detect_license_plate(file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe")):
     image_bytes = await file.read()
-    if len(image_bytes) == 0:
-        raise HTTPException(status_code=400, detail="File ảnh rỗng")
+    _validate_upload(file, image_bytes)
 
-    result = await asyncio.to_thread(detect_from_bytes, image_bytes)
+    try:
+        result = await asyncio.to_thread(detect_from_bytes, image_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     license_plate = result["license_plate"]
     confidence = round(result["confidence"], 4)
@@ -52,7 +58,7 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
     history_id = None
 
     if license_plate:
-        image_url = await asyncio.to_thread(upload_image, image_bytes, file.filename)
+        image_url = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
 
         pool = get_pool()
         owner = await find_owner(pool, license_plate)
@@ -73,6 +79,7 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
         "license_plate": license_plate,
         "confidence": confidence,
         "bbox": result["bbox"],
+        "image_size": result["image_size"],
         "found": license_plate is not None,
         "status": status,
         "owner": owner,
@@ -82,24 +89,17 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
 
 @router.post(
     "/detect/async",
-    summary="Tải nhiều ảnh, nhận mã theo dõi, xem kết quả sau",
-    description="Tải lên ảnh xe và nhận mã theo dõi ngay, không cần chờ. Dùng mã này để xem kết quả sau khi hệ thống xử lý xong.",
+    summary="Tải ảnh, nhận mã theo dõi, xem kết quả sau",
+    description="Tải lên ảnh xe và nhận mã theo dõi ngay, không cần chờ xử lý đồng bộ.",
 )
-async def detect_license_plate_async(file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe (jpg/png)")):
-    if file.content_type not in ALLOWED_CONTENT_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Chỉ chấp nhận ảnh jpg/png. Nhận được: {file.content_type}",
-        )
-
+async def detect_license_plate_async(file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe")):
     image_bytes = await file.read()
-    if len(image_bytes) == 0:
-        raise HTTPException(status_code=400, detail="File ảnh rỗng")
+    _validate_upload(file, image_bytes)
 
     job = _get_queue().enqueue(
         process_detection_job,
         image_bytes,
-        file.filename,
+        file.filename or "upload.jpg",
         job_timeout=120,
     )
 
@@ -109,7 +109,7 @@ async def detect_license_plate_async(file: UploadFile = File(..., description="�
 @router.get(
     "/detect/status/{job_id}",
     summary="Kiểm tra quá trình xử lý xe",
-    description="Nhập mã theo dõi để xem tiến trình xử lý. Trạng thái: 'queued' (đang chờ), 'processing' (đang xử lý), 'done' (có kết quả), 'failed' (thất bại).",
+    description="Nhập mã theo dõi để xem tiến trình xử lý.",
 )
 def detect_status(job_id: str):
     try:
@@ -121,4 +121,6 @@ def detect_status(job_id: str):
         return {"job_id": job_id, "status": "done", "result": job.result}
     if job.is_failed:
         return {"job_id": job_id, "status": "failed", "error": str(job.exc_info)}
+    if job.is_queued:
+        return {"job_id": job_id, "status": "queued"}
     return {"job_id": job_id, "status": "processing"}

@@ -1,9 +1,9 @@
 FROM node:20-alpine
 WORKDIR /app
 
-# Copy package.json and install dependencies
-COPY package.json ./
-RUN npm install
+# Copy dependency manifests and install reproducibly
+COPY package*.json ./
+RUN npm ci
 
 # Copy source code
 COPY . .
