@@ -57,7 +57,7 @@ async def detect_license_plate(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     license_plate = result["license_plate"]
-    confidence = round(result["confidence"], 4)
+    confidence = round(result["confidence"], 4) if result["confidence"] is not None else None
 
     image_url = None
     owner = None

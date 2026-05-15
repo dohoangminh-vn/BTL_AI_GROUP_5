@@ -57,7 +57,7 @@ def detect_from_image(image: np.ndarray) -> dict:
 
     result_plate = None
     result_bbox = None
-    result_conf = 0.0
+    result_conf = None
     result_crop = None
 
     if len(list_plates) == 0:

@@ -50,7 +50,7 @@ export default function UserDashboard() {
   };
 
   const waitForJobResult = async (jobId) => {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < 500; attempt += 1) {
       const res = await fetch(`${API_BASE}/detect/status/${jobId}`);
       if (!res.ok) throw new Error(`Không kiểm tra được trạng thái job: ${res.status}`);
 
@@ -117,11 +117,7 @@ export default function UserDashboard() {
         return;
       }
 
-      // Upload mode: resize rồi dùng async queue để demo Redis
-      const rawBlob = fileToSend.slice(0, fileToSend.size, fileToSend.type);
-      const resized = await resizeImageBlob(rawBlob, 1280);
-      fileToSend = new File([resized], fileToSend.name, { type: 'image/jpeg' });
-
+      // Upload mode: gửi file gốc nguyên chất lượng, backend tự resize khi cần
       const formData = new FormData();
       formData.append('file', fileToSend);
       const res = await fetch(`${API_BASE}/detect/async`, { method: 'POST', body: formData });
@@ -362,7 +358,9 @@ export default function UserDashboard() {
                 {detection.found ? (
                   <>
                     <h3 className="text-3xl font-mono font-bold text-white tracking-widest">{detection.license_plate}</h3>
-                    <p className="text-cyan-400 mt-2 text-sm">Độ tin cậy: {(detection.confidence * 100).toFixed(1)}%</p>
+                    <p className="text-cyan-400 mt-2 text-sm">
+                      Độ tin cậy: {detection.confidence != null ? `${(detection.confidence * 100).toFixed(1)}%` : 'N/A (fallback OCR)'}
+                    </p>
                   </>
                 ) : (
                   <p className="text-amber-400 text-lg">Không phát hiện biển số</p>

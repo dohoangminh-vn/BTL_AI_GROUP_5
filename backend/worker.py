@@ -13,7 +13,7 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
     result = detect_from_bytes(image_bytes)
 
     license_plate = result["license_plate"]
-    confidence = round(result["confidence"], 4)
+    confidence = round(result["confidence"], 4) if result["confidence"] is not None else None
 
     image_url = None
     owner = None
