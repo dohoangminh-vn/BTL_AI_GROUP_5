@@ -1,69 +1,203 @@
-# Vietnamese License Plate Recognition
+# VN PlateAI - License Plate Recognition System
 
-This repository provides you with a detailed guide on how to training and build a Vietnamese License Plate detection and recognition system. This system can work on 2 types of license plate in Vietnam, 1 line plates and 2 lines plates.
+Hệ thống nhận diện biển số xe Việt Nam và tra cứu thông tin chủ xe. Dự án được đóng gói bằng Docker Compose để giảng viên có thể khởi động toàn bộ hệ thống bằng một lệnh.
 
-## Installation
+## Use Case
 
-```bash
-  git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
-```
-- Tải python 3.10 để tạo môi trường ảo, tải bằng chrome rồi cài đặt python 3.10
-```bash
-https://www.python.org/ftp/python/3.10.0/python-3.10.0-amd64.exe
-```
+Hệ thống hỗ trợ kiểm soát xe ra vào tại cổng chung cư, công ty hoặc bãi xe:
 
-- Cài môi trường ảo | Install virtual environment
-```bash
-  # Tạo môi trường ảo tên là 'venv'
-  C:\Users\Thinkpad\AppData\Local\Programs\Python\Python310\python.exe -m venv venv
+- Nhân viên trực cổng tải ảnh hoặc dùng camera để nhận diện biển số.
+- Backend chạy YOLOv5 để phát hiện biển số và OCR ký tự.
+- Hệ thống tra cứu PostgreSQL để xác định chủ xe đã đăng ký hay người lạ.
+- Ảnh bằng chứng được lưu vào MinIO.
+- Redis/RQ xử lý nhận diện nền để UI không bị treo khi nhiều request.
+- Qdrant gợi ý biển số gần đúng khi OCR sai nhẹ.
+- Prometheus/Grafana theo dõi request, latency, confidence và queue depth.
 
-  # Kích hoạt môi trường ảo
-  .\venv\Scripts\activate
+## Architecture
 
-  # Hiện lên (venv) là thành công
-```
-- Cài đặt thư viện
-```bash
-  # install dependencies using pip 
-  pip install -r ./requirements.txt
+```text
+Browser
+  |
+  v
+Nginx :80
+  |-- /              -> React Frontend
+  |-- /api/*         -> FastAPI Backend
+  |-- /metrics       -> Backend metrics
+  |-- /minio/*       -> MinIO image proxy
 
-  # khả năng sẽ bị thiếu nên chạy thêm dòng sau
-  pip install Pillow opencv-python numpy ipython pandas requests PyYAML tqdm matplotlib seaborn
-```
+FastAPI Backend
+  |-- YOLOv5 detector + OCR
+  |-- PostgreSQL: owners, detection history
+  |-- MinIO: original vehicle images
+  |-- Redis/RQ: async detection jobs
+  |-- Qdrant: fuzzy owner matching by plate vector
 
-
-## Run License Plate Recognition
-
-```bash
-  # run inference on webcam (15-20fps if there is 1 license plate in scene)
-  python webcam.py 
-
-  # run inference on image
-  python lp_image.py -i test_image/3.jpg
-
-  # run LP_recognition.ipynb if you want to know how model work in each step
+Prometheus -> scrape backend metrics
+Grafana    -> provisioned monitoring dashboard
 ```
 
-## Result
-![Demo 1](result/image.jpg)
+## Services
 
-![Vid](result/video_1.gif)
+| Service | Purpose | URL |
+| --- | --- | --- |
+| Nginx | Reverse proxy / load balancer | http://localhost |
+| Frontend | User UI and Admin UI | http://localhost |
+| Backend | FastAPI API | http://localhost:8000/docs |
+| PostgreSQL | Owners and history database | localhost:5432 |
+| MinIO | Object storage for images | http://localhost:9001 |
+| Redis | Message queue for detection jobs | localhost:6379 |
+| Qdrant | Vector DB for fuzzy plate matching | http://localhost:6333/dashboard |
+| Prometheus | Metrics collection | http://localhost:9090 |
+| Grafana | Monitoring dashboard | http://localhost:3000 |
 
-## Vietnamese Plate Dataset
+## Quick Start
 
-This repo uses 2 sets of data for 2 stage of license plate recognition problem:
+Prerequisites:
 
-- [License Plate Detection Dataset](https://drive.google.com/file/d/1xchPXf7a1r466ngow_W_9bittRqQEf_T/view?usp=sharing)
-- [Character Detection Dataset](https://drive.google.com/file/d/1bPux9J0e1mz-_Jssx4XX1-wPGamaS8mI/view?usp=sharing)
+- Docker Desktop 4.x or newer
+- Git
 
-Thanks [Mì Ai](https://www.miai.vn/thu-vien-mi-ai/) and [winter2897](https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md) for sharing a part in this dataset.
+Run:
 
-## Training
-
-**Training code for Yolov5:**
-
-Use code in ./training folder
 ```bash
-  training/Plate_detection.ipynb     #for LP_Detection
-  training/Letter_detection.ipynb    #for Letter_detection
+git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
+cd BTL_AI_GROUP_5
+copy .env.example .env
+docker compose up -d --build
 ```
+
+Then open:
+
+- Main UI: http://localhost
+- Admin UI: http://localhost/admin
+- API docs: http://localhost:8000/docs
+- Grafana: http://localhost:3000
+- MinIO Console: http://localhost:9001
+
+If Nginx returns `502` immediately after rebuilding backend/frontend, restart it once:
+
+```bash
+docker compose restart nginx
+```
+
+## Main Features
+
+### User UI
+
+- Upload image or capture from camera.
+- Submit detection through `/api/detect/async`.
+- Show queued/processing/done job status from Redis/RQ.
+- Display detected plate, confidence, owner status and owner details.
+- Show Qdrant fuzzy suggestions when OCR result does not exactly match an owner.
+
+### Admin UI
+
+- View detection history.
+- Filter history by plate/status/confidence.
+- View stored vehicle image from MinIO.
+- Add, edit and delete registered owners.
+- Search owners by name, plate, phone, address or vehicle type.
+
+### Backend API
+
+Important endpoints:
+
+- `POST /api/detect` - synchronous detection.
+- `POST /api/detect/async` - enqueue image detection job.
+- `GET /api/detect/status/{job_id}` - poll async job status.
+- `GET /api/owners` - list owners.
+- `POST /api/owners` - create owner.
+- `PUT /api/owners/{owner_id}` - update owner.
+- `DELETE /api/owners/{owner_id}` - delete owner.
+- `GET /api/history` - list recent detection history.
+- `GET /metrics` - Prometheus metrics.
+
+## Vector Search
+
+Each registered plate is normalized and converted into a deterministic vector. The vector is stored in Qdrant with owner metadata. When OCR reads a plate that does not exactly exist in PostgreSQL, the backend searches Qdrant for similar plates and returns suggestions.
+
+Example:
+
+```text
+OCR result: 51A-123.46
+Exact DB match: not found
+Qdrant suggestion: 51A-123.45, distance 1 character
+```
+
+## Monitoring
+
+Prometheus scrapes backend metrics from `/metrics`. Grafana is provisioned with the `Plate Recognition Monitoring` dashboard, including:
+
+- Detection throughput by mode/result.
+- Detection latency p50/p95.
+- Redis queue depth.
+- Average confidence by owner status.
+- Backend API request rate.
+
+Generated business metrics:
+
+- `license_plate_detection_jobs_total`
+- `license_plate_detection_latency_seconds`
+- `license_plate_detection_confidence`
+- `license_plate_detection_queue_depth`
+
+## Demo Checklist
+
+1. Open http://localhost and upload `test_image/3.jpg`.
+2. Watch the UI show async job status, then detection result.
+3. Open http://localhost/admin and verify the new history row.
+4. Open the stored image from the history table.
+5. Query `http://localhost/api/owners/51A-123.46` and show Qdrant suggestion for `51A-123.45`.
+6. Open Grafana at http://localhost:3000 and view the `Plate Recognition Monitoring` dashboard.
+7. Open Prometheus at http://localhost:9090 and query `license_plate_detection_jobs_total`.
+
+## Common Commands
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose logs -f worker
+docker compose restart nginx
+docker compose down
+docker compose down -v
+```
+
+## Environment
+
+Copy `.env.example` to `.env` and edit values if needed. Do not commit real passwords, API keys or tokens.
+
+```env
+POSTGRES_DB=license_plate_db
+POSTGRES_USER=admin
+POSTGRES_PASSWORD=your_password_here
+POSTGRES_PORT=5432
+
+MINIO_ROOT_USER=minioadmin
+MINIO_ROOT_PASSWORD=your_minio_password_here
+MINIO_PORT=9000
+MINIO_CONSOLE_PORT=9001
+
+REDIS_PORT=6379
+```
+
+## Project Structure
+
+```text
+backend/        FastAPI API, worker, AI integration, DB/storage/vector services
+frontend/       React + Vite user/admin interface
+database/       PostgreSQL initialization script
+grafana/        Provisioned datasource and monitoring dashboard
+nginx/          Reverse proxy configuration
+prometheus/     Prometheus scrape configuration
+model/          YOLOv5 detector and OCR weights
+yolov5/         YOLOv5 source code
+function/       Plate OCR helper utilities
+test_image/     Demo images
+```
+
+## Notes
+
+- The first Docker build can take several minutes because PyTorch and model dependencies are installed.
+- The first detection after a container restart is slower because YOLOv5 models are loaded into memory.
+- Grafana credentials depend on the existing Docker volume. If this is a fresh volume, the default is usually `admin/admin`.

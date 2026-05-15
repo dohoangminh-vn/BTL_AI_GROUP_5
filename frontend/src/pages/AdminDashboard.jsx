@@ -1,10 +1,77 @@
 import { useEffect, useMemo, useState } from 'react';
-import { History, Plus, RefreshCw, Search, Trash2, Users, X } from 'lucide-react';
+import { History, Lock, LogOut, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
 
 const API_BASE = '/api';
 const emptyOwner = { full_name: '', license_plate: '', phone: '', address: '', vehicle_type: 'car' };
 
+function LoginPage({ onLogin }) {
+  const [form, setForm] = useState({ username: '', password: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Đăng nhập thất bại');
+      localStorage.setItem('admin_token', data.token);
+      onLogin(data.token);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-center h-full min-h-[60vh]">
+      <div className="glass-card p-8 w-full max-w-sm">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 rounded-lg bg-cyan-500/20 flex items-center justify-center">
+            <Lock size={20} className="text-cyan-400" />
+          </div>
+          <h2 className="text-xl font-bold">Đăng nhập Admin</h2>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            type="text"
+            placeholder="Tên đăng nhập"
+            autoComplete="username"
+            value={form.username}
+            onChange={(e) => setForm({ ...form, username: e.target.value })}
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-cyan-500"
+          />
+          <input
+            type="password"
+            placeholder="Mật khẩu"
+            autoComplete="current-password"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-cyan-500"
+          />
+          {error && <p className="text-red-400 text-sm">{error}</p>}
+          <button
+            type="submit"
+            disabled={loading || !form.username || !form.password}
+            className="w-full py-3 rounded-lg bg-cyan-500 text-white font-bold disabled:opacity-50"
+          >
+            {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
+  const [token, setToken] = useState(() => localStorage.getItem('admin_token') || '');
   const [activeTab, setActiveTab] = useState('history');
   const [history, setHistory] = useState([]);
   const [owners, setOwners] = useState([]);
@@ -13,7 +80,30 @@ export default function AdminDashboard() {
   const [message, setMessage] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newOwner, setNewOwner] = useState(emptyOwner);
+  const [editingOwner, setEditingOwner] = useState(null);
   const [imageModal, setImageModal] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [minConfidence, setMinConfidence] = useState(0);
+
+  if (!token) return <LoginPage onLogin={setToken} />;
+
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
+  const handleUnauthorized = () => {
+    localStorage.removeItem('admin_token');
+    setToken('');
+  };
+
+  const parseApiError = (data, fallback) => {
+    const d = data?.detail;
+    if (!d) return fallback;
+    if (typeof d === 'string') return d;
+    if (Array.isArray(d))
+      return d
+        .map((e) => (e.msg ?? e.message ?? String(e)).replace(/^Value error,\s*/i, ''))
+        .join('; ');
+    return fallback;
+  };
 
   const loadHistory = async () => {
     setLoading(true);
@@ -51,9 +141,13 @@ export default function AdminDashboard() {
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return history;
-    return history.filter((item) => item.license_plate?.toLowerCase().includes(q) || item.status?.toLowerCase().includes(q));
-  }, [history, searchQuery]);
+    return history.filter((item) => {
+      const matchesSearch = !q || item.license_plate?.toLowerCase().includes(q) || item.status?.toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
+      const matchesConfidence = !minConfidence || Number(item.confidence || 0) >= Number(minConfidence);
+      return matchesSearch && matchesStatus && matchesConfidence;
+    });
+  }, [history, searchQuery, statusFilter, minConfidence]);
 
   const filteredOwners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -67,19 +161,61 @@ export default function AdminDashboard() {
 
   const formatDate = (dateStr) => (dateStr ? new Date(dateStr).toLocaleString('vi-VN') : '-');
 
+  const validatePlate = (plate) => {
+    const v = plate.trim().toUpperCase();
+    if (!v) return 'Biển số không được để trống';
+    if (!v.includes('-')) return "Biển số không hợp lệ — phải có dấu '-' (VD: 30A-12345, 60B6-88888)";
+    if (!/^[0-9]{2}[A-Z][0-9A-Z]?-[0-9]{3,5}(\.[0-9]{1,2})?$/.test(v))
+      return 'Biển số không đúng định dạng. VD hợp lệ: 30A-12345, 60B6-88888, 29BA-12345, 51A-123.45';
+    return null;
+  };
+
   const addOwner = async () => {
+    const plateError = validatePlate(newOwner.license_plate);
+    if (plateError) { setMessage({ type: 'error', text: plateError }); return; }
     setMessage(null);
     try {
       const res = await fetch(`${API_BASE}/owners`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ ...newOwner, license_plate: newOwner.license_plate.toUpperCase() }),
       });
+      if (res.status === 401) { handleUnauthorized(); return; }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'Không thêm được chủ xe');
+      if (!res.ok) throw new Error(parseApiError(data, 'Không thêm được chủ xe'));
       setShowAddModal(false);
       setNewOwner(emptyOwner);
       setMessage({ type: 'success', text: data.message || 'Đã thêm chủ xe' });
+      loadOwners();
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    }
+  };
+
+  const openEditOwner = (owner) => {
+    setEditingOwner({ ...owner });
+    setMessage(null);
+  };
+
+  const saveOwner = async () => {
+    if (!editingOwner) return;
+    setMessage(null);
+    try {
+      const res = await fetch(`${API_BASE}/owners/${editingOwner.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({
+          full_name: editingOwner.full_name,
+          phone: editingOwner.phone || '',
+          address: editingOwner.address || '',
+          vehicle_type: editingOwner.vehicle_type || 'car',
+        }),
+      });
+      if (res.status === 401) { handleUnauthorized(); return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(parseApiError(data, 'Không cập nhật được chủ xe'));
+      setEditingOwner(null);
+      setMessage({ type: 'success', text: data.message || 'Đã cập nhật chủ xe' });
       loadOwners();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
@@ -90,9 +226,10 @@ export default function AdminDashboard() {
     if (!confirm('Xóa chủ xe này khỏi hệ thống?')) return;
     setMessage(null);
     try {
-      const res = await fetch(`${API_BASE}/owners/${ownerId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/owners/${ownerId}`, { method: 'DELETE', headers: authHeaders });
+      if (res.status === 401) { handleUnauthorized(); return; }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'Không xóa được chủ xe');
+      if (!res.ok) throw new Error(parseApiError(data, 'Không xóa được chủ xe'));
       setMessage({ type: 'success', text: data.message || 'Đã xóa chủ xe' });
       loadOwners();
     } catch (err) {
@@ -104,12 +241,17 @@ export default function AdminDashboard() {
     <div className="h-full flex flex-col">
       <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
         <h2 className="text-2xl font-bold">Bảng quản trị hệ thống</h2>
+        <div className="flex items-center gap-3">
         <div className="flex bg-slate-800 rounded-lg p-1">
           <button onClick={() => setActiveTab('history')} className={`px-4 py-2 rounded-md flex items-center gap-2 ${activeTab === 'history' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
             <History size={18} /> Lịch sử
           </button>
           <button onClick={() => setActiveTab('owners')} className={`px-4 py-2 rounded-md flex items-center gap-2 ${activeTab === 'owners' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
             <Users size={18} /> Chủ xe
+          </button>
+        </div>
+          <button onClick={handleUnauthorized} className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 text-sm">
+            <LogOut size={16} /> Đăng xuất
           </button>
         </div>
       </div>
@@ -126,6 +268,31 @@ export default function AdminDashboard() {
               className="bg-slate-900 border border-slate-700 rounded-lg pl-10 pr-4 py-2 focus:outline-none focus:border-cyan-500 w-80 max-w-full"
             />
           </div>
+          {activeTab === 'history' && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <div className="flex items-center gap-2 text-slate-400">
+                <SlidersHorizontal size={16} />
+                Bộ lọc
+              </div>
+              <select className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="all">Tất cả trạng thái</option>
+                <option value="known">Đã đăng ký</option>
+                <option value="stranger">Người lạ</option>
+              </select>
+              <label className="flex items-center gap-2 text-slate-300">
+                Confidence
+                <input
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={minConfidence}
+                  onChange={(e) => setMinConfidence(e.target.value)}
+                  className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2"
+                />
+              </label>
+            </div>
+          )}
           <div className="flex gap-3">
             <button onClick={activeTab === 'history' ? loadHistory : loadOwners} className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg">
               <RefreshCw size={18} /> Làm mới
@@ -199,6 +366,9 @@ export default function AdminDashboard() {
                     <td className="p-4">{owner.address || '-'}</td>
                     <td className="p-4">{owner.vehicle_type === 'motorbike' ? 'Xe máy' : 'Ô tô'}</td>
                     <td className="p-4">
+                      <button onClick={() => openEditOwner(owner)} className="text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1 mr-4">
+                        <Pencil size={16} /> Sửa
+                      </button>
                       <button onClick={() => deleteOwner(owner.id)} className="text-red-400 hover:text-red-300 inline-flex items-center gap-1">
                         <Trash2 size={16} /> Xóa
                       </button>
@@ -212,15 +382,31 @@ export default function AdminDashboard() {
       </div>
 
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowAddModal(false)}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => { setShowAddModal(false); setMessage(null); setNewOwner(emptyOwner); }}>
           <div className="glass-card p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold">Thêm chủ xe mới</h3>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white"><X size={20} /></button>
+              <button onClick={() => { setShowAddModal(false); setMessage(null); setNewOwner(emptyOwner); }} className="text-slate-400 hover:text-white"><X size={20} /></button>
             </div>
+            {message?.type === 'error' && (
+              <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                {message.text}
+              </div>
+            )}
             <div className="space-y-4">
               <input type="text" placeholder="Họ và tên" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.full_name} onChange={(e) => setNewOwner({ ...newOwner, full_name: e.target.value })} />
-              <input type="text" placeholder="30A-12345" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 font-mono" value={newOwner.license_plate} onChange={(e) => setNewOwner({ ...newOwner, license_plate: e.target.value })} />
+              <div>
+                <input
+                  type="text"
+                  placeholder="30A-12345"
+                  className={`w-full bg-slate-900 border rounded-lg px-4 py-2 font-mono ${newOwner.license_plate && validatePlate(newOwner.license_plate) ? 'border-red-500' : 'border-slate-700'}`}
+                  value={newOwner.license_plate}
+                  onChange={(e) => setNewOwner({ ...newOwner, license_plate: e.target.value })}
+                />
+                {newOwner.license_plate && validatePlate(newOwner.license_plate) && (
+                  <p className="text-red-400 text-xs mt-1 pl-1">{validatePlate(newOwner.license_plate)}</p>
+                )}
+              </div>
               <input type="text" placeholder="Số điện thoại" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.phone} onChange={(e) => setNewOwner({ ...newOwner, phone: e.target.value })} />
               <input type="text" placeholder="Địa chỉ" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.address} onChange={(e) => setNewOwner({ ...newOwner, address: e.target.value })} />
               <select className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.vehicle_type} onChange={(e) => setNewOwner({ ...newOwner, vehicle_type: e.target.value })}>
@@ -228,6 +414,28 @@ export default function AdminDashboard() {
                 <option value="motorbike">Xe máy</option>
               </select>
               <button onClick={addOwner} className="w-full py-3 rounded-lg bg-cyan-500 text-white font-bold">Thêm chủ xe</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingOwner && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setEditingOwner(null)}>
+          <div className="glass-card p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold">Cập nhật chủ xe</h3>
+              <button onClick={() => setEditingOwner(null)} className="text-slate-400 hover:text-white"><X size={20} /></button>
+            </div>
+            <div className="space-y-4">
+              <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.full_name} onChange={(e) => setEditingOwner({ ...editingOwner, full_name: e.target.value })} />
+              <input type="text" disabled className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 font-mono text-slate-400" value={editingOwner.license_plate} />
+              <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.phone || ''} onChange={(e) => setEditingOwner({ ...editingOwner, phone: e.target.value })} />
+              <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.address || ''} onChange={(e) => setEditingOwner({ ...editingOwner, address: e.target.value })} />
+              <select className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.vehicle_type || 'car'} onChange={(e) => setEditingOwner({ ...editingOwner, vehicle_type: e.target.value })}>
+                <option value="car">Ô tô</option>
+                <option value="motorbike">Xe máy</option>
+              </select>
+              <button onClick={saveOwner} className="w-full py-3 rounded-lg bg-cyan-500 text-white font-bold">Lưu thay đổi</button>
             </div>
           </div>
         </div>

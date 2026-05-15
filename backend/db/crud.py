@@ -44,6 +44,15 @@ async def get_all_owners(pool: asyncpg.Pool) -> list[dict]:
         return [dict(r) for r in rows]
 
 
+async def get_owner_by_id(pool: asyncpg.Pool, owner_id: int) -> dict | None:
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT id, full_name, license_plate, phone, address, vehicle_type FROM owners WHERE id = $1",
+            owner_id,
+        )
+        return dict(row) if row else None
+
+
 async def create_owner(
     pool: asyncpg.Pool,
     full_name: str,

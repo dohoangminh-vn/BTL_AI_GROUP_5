@@ -1,6 +1,9 @@
+import asyncio
 import re
 
-from fastapi import APIRouter, HTTPException
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, field_validator
 
 from ...db.crud import (
@@ -10,11 +13,25 @@ from ...db.crud import (
     get_all_history,
     get_all_owners,
     get_history,
+    get_owner_by_id,
     update_owner,
 )
 from ...db.database import get_pool
+from ...services.auth import verify_token
+from ...services.vector_search import delete_owner_vector, search_similar_owners, upsert_owner_vector
 
 router = APIRouter()
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+async def require_admin(credentials: HTTPAuthorizationCredentials = Security(_bearer)):
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Yêu cầu đăng nhập admin")
+    try:
+        verify_token(credentials.credentials)
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Token không hợp lệ hoặc đã hết hạn")
 
 
 class OwnerCreate(BaseModel):
@@ -29,9 +46,13 @@ class OwnerCreate(BaseModel):
     def validate_plate(cls, v):
         v = v.strip().upper()
         if "-" not in v:
-            raise ValueError("Biển số phải chứa dấu '-' (VD: 30A-12345)")
-        if not re.match(r"^[0-9]{2}[A-Z]{1,2}-[0-9\.]{3,6}$", v):
-            raise ValueError("Biển số không đúng định dạng (VD: 30A-12345 hoặc 51A-123.45)")
+            raise ValueError("Biển số không hợp lệ — phải có dấu '-' (VD: 30A-12345, 60B6-88888)")
+        # Định dạng biển số VN: 2 chữ số tỉnh + sê-ri (1 chữ cái, hoặc chữ cái + chữ số/chữ cái) + gạch ngang + 3-5 chữ số (xe máy có thể có dấu chấm)
+        if not re.match(r"^[0-9]{2}[A-Z][0-9A-Z]?-[0-9]{3,5}(\.[0-9]{1,2})?$", v):
+            raise ValueError(
+                "Biển số không đúng định dạng. "
+                "VD hợp lệ: 30A-12345, 60B6-88888, 29BA-12345, 51A-123.45"
+            )
         return v
 
 
@@ -56,11 +77,13 @@ async def get_owner(plate: str):
     owner = await find_owner(pool, normalized_plate)
 
     if not owner:
+        suggestions = await asyncio.to_thread(search_similar_owners, normalized_plate)
         return {
             "found": False,
             "license_plate": normalized_plate,
             "owner": None,
             "recent_history": [],
+            "suggestions": suggestions,
         }
 
     history = await get_history(pool, normalized_plate, limit=5)
@@ -70,10 +93,11 @@ async def get_owner(plate: str):
         "license_plate": normalized_plate,
         "owner": owner,
         "recent_history": history,
+        "suggestions": [],
     }
 
 
-@router.post("/owners", summary="Thêm chủ xe mới")
+@router.post("/owners", summary="Thêm chủ xe mới", dependencies=[Depends(require_admin)])
 async def add_owner(data: OwnerCreate):
     pool = get_pool()
     existing = await find_owner(pool, data.license_plate)
@@ -88,24 +112,39 @@ async def add_owner(data: OwnerCreate):
         address=data.address,
         vehicle_type=data.vehicle_type,
     )
+    await asyncio.to_thread(
+        upsert_owner_vector,
+        {
+            "id": owner_id,
+            "full_name": data.full_name,
+            "license_plate": data.license_plate,
+            "phone": data.phone,
+            "address": data.address,
+            "vehicle_type": data.vehicle_type,
+        },
+    )
     return {"id": owner_id, "message": "Thêm chủ xe thành công"}
 
 
-@router.put("/owners/{owner_id}", summary="Cập nhật thông tin chủ xe")
+@router.put("/owners/{owner_id}", summary="Cập nhật thông tin chủ xe", dependencies=[Depends(require_admin)])
 async def edit_owner(owner_id: int, data: OwnerUpdate):
     pool = get_pool()
     updated = await update_owner(pool, owner_id, data.model_dump(exclude_none=True))
     if not updated:
         raise HTTPException(status_code=404, detail="Không tìm thấy chủ xe")
+    owner = await get_owner_by_id(pool, owner_id)
+    if owner:
+        await asyncio.to_thread(upsert_owner_vector, owner)
     return {"message": "Cập nhật thành công"}
 
 
-@router.delete("/owners/{owner_id}", summary="Xóa chủ xe")
+@router.delete("/owners/{owner_id}", summary="Xóa chủ xe", dependencies=[Depends(require_admin)])
 async def remove_owner(owner_id: int):
     pool = get_pool()
     deleted = await delete_owner(pool, owner_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Không tìm thấy chủ xe")
+    await asyncio.to_thread(delete_owner_vector, owner_id)
     return {"message": "Xóa thành công"}
 
 

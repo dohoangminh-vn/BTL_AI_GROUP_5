@@ -1,7 +1,8 @@
 import asyncio
 import os
+from time import perf_counter
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 from redis import Redis
 from rq import Queue
 from rq.job import Job, NoSuchJobError
@@ -9,7 +10,9 @@ from rq.job import Job, NoSuchJobError
 from ...core.lp_detector import detect_from_bytes
 from ...db.crud import find_owner, save_history
 from ...db.database import get_pool
-from ...services.storage import upload_image
+from ...services.metrics import record_detection, set_queue_depth
+from ...services.storage import upload_image, upload_ndarray
+from ...services.vector_search import search_similar_owners
 from ...worker import process_detection_job
 
 router = APIRouter()
@@ -40,10 +43,14 @@ def _validate_upload(file: UploadFile, image_bytes: bytes):
     summary="Tải ảnh lên, nhận ngay kết quả",
     description="Tải lên ảnh chụp xe, hệ thống tự động đọc biển số và trả về thông tin chủ xe ngay lập tức.",
 )
-async def detect_license_plate(file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe")):
+async def detect_license_plate(
+    file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe"),
+    background_tasks: BackgroundTasks = None,
+):
     image_bytes = await file.read()
     _validate_upload(file, image_bytes)
 
+    started_at = perf_counter()
     try:
         result = await asyncio.to_thread(detect_from_bytes, image_bytes)
     except ValueError as exc:
@@ -54,15 +61,25 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
 
     image_url = None
     owner = None
+    suggestions = []
     status = "unknown"
     history_id = None
 
     if license_plate:
-        image_url = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
+        image_url, base_name = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
+        base = base_name.rsplit(".", 1)[0]
+
+        if background_tasks is not None:
+            if result.get("annotated_image") is not None:
+                background_tasks.add_task(upload_ndarray, result["annotated_image"], f"{base}_annotated.jpg")
+            if result.get("crop_image") is not None:
+                background_tasks.add_task(upload_ndarray, result["crop_image"], f"{base}_crop.jpg")
 
         pool = get_pool()
         owner = await find_owner(pool, license_plate)
         status = "known" if owner else "stranger"
+        if not owner:
+            suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
 
         history_id = await save_history(
             pool,
@@ -72,6 +89,14 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
             status=status,
             owner_id=owner["id"] if owner else None,
         )
+
+    record_detection(
+        mode="sync",
+        found=license_plate is not None,
+        status=status,
+        confidence=confidence,
+        latency_seconds=perf_counter() - started_at,
+    )
 
     return {
         "history_id": history_id,
@@ -83,6 +108,7 @@ async def detect_license_plate(file: UploadFile = File(..., description="Ảnh c
         "found": license_plate is not None,
         "status": status,
         "owner": owner,
+        "suggestions": suggestions,
         "image_url": image_url,
     }
 
@@ -96,12 +122,14 @@ async def detect_license_plate_async(file: UploadFile = File(..., description="�
     image_bytes = await file.read()
     _validate_upload(file, image_bytes)
 
-    job = _get_queue().enqueue(
+    queue = _get_queue()
+    job = queue.enqueue(
         process_detection_job,
         image_bytes,
         file.filename or "upload.jpg",
         job_timeout=120,
     )
+    set_queue_depth(queue.count)
 
     return {"job_id": job.id, "status": "queued"}
 
@@ -118,9 +146,24 @@ def detect_status(job_id: str):
         raise HTTPException(status_code=404, detail="Không tìm thấy job")
 
     if job.is_finished:
+        set_queue_depth(_get_queue().count)
+        if not job.meta.get("metrics_recorded"):
+            result = job.result or {}
+            record_detection(
+                mode="async_worker",
+                found=bool(result.get("found")),
+                status=result.get("status", "unknown"),
+                confidence=float(result.get("confidence") or 0.0),
+                latency_seconds=float(result.get("processing_seconds") or 0.0),
+            )
+            job.meta["metrics_recorded"] = True
+            job.save_meta()
         return {"job_id": job_id, "status": "done", "result": job.result}
     if job.is_failed:
+        set_queue_depth(_get_queue().count)
         return {"job_id": job_id, "status": "failed", "error": str(job.exc_info)}
     if job.is_queued:
+        set_queue_depth(_get_queue().count)
         return {"job_id": job_id, "status": "queued"}
+    set_queue_depth(_get_queue().count)
     return {"job_id": job_id, "status": "processing"}

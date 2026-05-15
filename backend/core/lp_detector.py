@@ -58,6 +58,7 @@ def detect_from_image(image: np.ndarray) -> dict:
     result_plate = None
     result_bbox = None
     result_conf = 0.0
+    result_crop = None
 
     if len(list_plates) == 0:
         lp = read_plate(_ocr_model, img)
@@ -80,6 +81,7 @@ def detect_from_image(image: np.ndarray) -> dict:
                 result_plate = lp
                 result_bbox = [x, y, w, h]
                 result_conf = conf
+                result_crop = crop_img
                 cv2.putText(img, lp, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
                 break
 
@@ -91,6 +93,7 @@ def detect_from_image(image: np.ndarray) -> dict:
                         result_plate = lp
                         result_bbox = [x, y, w, h]
                         result_conf = conf
+                        result_crop = crop_img
                         cv2.putText(
                             img,
                             lp,
@@ -113,6 +116,7 @@ def detect_from_image(image: np.ndarray) -> dict:
         "bbox": result_bbox,
         "image_size": [img.shape[1], img.shape[0]],
         "annotated_image": img,
+        "crop_image": result_crop,
     }
 
 

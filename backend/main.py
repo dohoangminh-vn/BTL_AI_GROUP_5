@@ -1,18 +1,26 @@
 from contextlib import asynccontextmanager
-import os
+import asyncio
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
-from qdrant_client import QdrantClient
 
-from .api.routes import detect, owners
+from .api.routes import auth, detect, owners
+from .db.crud import get_all_owners
 from .db.database import close_pool, init_pool
+from .services.vector_search import sync_owner_vectors
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_pool()
+    try:
+        from .db.database import get_pool
+
+        owner_rows = await get_all_owners(get_pool())
+        await asyncio.to_thread(sync_owner_vectors, owner_rows)
+    except Exception as exc:
+        print(f"Warning: Could not sync Qdrant owner vectors: {exc}")
     yield
     await close_pool()
 
@@ -31,16 +39,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router, prefix="/api", tags=["Xác thực"])
 app.include_router(detect.router, prefix="/api", tags=["Nhận diện"])
 app.include_router(owners.router, prefix="/api", tags=["Tra cứu chủ xe"])
 
 Instrumentator().instrument(app).expose(app)
-
-QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
-try:
-    qdrant = QdrantClient(host=QDRANT_HOST, port=6333)
-except Exception as e:
-    print(f"Warning: Could not connect to Qdrant: {e}")
 
 
 @app.get("/health", tags=["System"])

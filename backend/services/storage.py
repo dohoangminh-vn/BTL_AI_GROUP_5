@@ -4,6 +4,8 @@ import os
 import uuid
 from datetime import datetime
 
+import cv2
+import numpy as np
 from minio import Minio
 
 BUCKET = "license-plates"
@@ -54,4 +56,19 @@ def upload_image(image_bytes: bytes, original_filename: str) -> str:
     )
 
     # Return URL accessible from the browser via Nginx proxy
+    return f"/minio/{BUCKET}/{object_name}", object_name
+
+
+def upload_ndarray(img: np.ndarray, object_name: str) -> str:
+    """Encode a numpy image array as JPEG and upload to MinIO."""
+    client = get_client()
+    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    img_bytes = buf.tobytes()
+    client.put_object(
+        BUCKET,
+        object_name,
+        io.BytesIO(img_bytes),
+        length=len(img_bytes),
+        content_type="image/jpeg",
+    )
     return f"/minio/{BUCKET}/{object_name}"
