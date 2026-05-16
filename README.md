@@ -51,6 +51,43 @@ Grafana    -> provisioned monitoring dashboard
 | Prometheus | Metrics collection | http://localhost:9090 |
 | Grafana | Monitoring dashboard | http://localhost:3000 |
 
+## Giao diện
+
+### Nhận diện từ ảnh tải lên
+![Upload ảnh](docs/screenshots/z7833195425622_ca3e740db8f4fc5cbd4b6be276a7fb1a.jpg)
+*Chọn ảnh xe và nhận kết quả biển số ngay lập tức*
+
+![Kết quả nhận diện](docs/screenshots/z7833195484284_4e67fd2d315bee0a2621e15b618fbd68.jpg)
+*Kết quả nhận diện biển số kèm độ tin cậy và tra cứu thông tin chủ xe*
+
+### Camera trực tiếp
+![Camera trực tiếp](docs/screenshots/z7833195252992_bd4a7663aa6032015fd8d1f42267c5ce.jpg)
+*Nhận diện qua camera trực tiếp, hỗ trợ chế độ tự động quét mỗi 2 giây*
+
+### Batch upload — Nhận diện hàng loạt
+![Batch chọn ảnh](docs/screenshots/z7833195309966_7feeb5eab6a246c0b827ead589c2f68b.jpg)
+*Chọn nhiều ảnh cùng lúc (tối đa 20 ảnh)*
+
+![Batch kết quả](docs/screenshots/z7833195368544_4d2505550ff7eaa5b0fe0feaff547815.jpg)
+*Bảng kết quả xử lý song song với thanh tiến độ realtime*
+
+### Bảng quản trị — Quản lý chủ xe
+![Quản lý chủ xe](docs/screenshots/z7833195252993_2871acb8207faf36dd6235cb3ab0b6af.jpg)
+*Danh sách chủ xe đã đăng ký, tìm kiếm và thao tác CRUD*
+
+![Thêm chủ xe](docs/screenshots/z7833195252938_216f936233e0b619d752ae5a0db1b609.jpg)
+*Form thêm chủ xe mới với validation địa chỉ*
+
+### Bảng quản trị — Lịch sử nhận diện
+![Lịch sử](docs/screenshots/z7833195252988_e2ceb8e076f14e9b85f42bc24833cafa.jpg)
+*Lịch sử nhận diện với thống kê trạng thái, biểu đồ theo ngày và xuất CSV*
+
+### Monitoring — Grafana
+![Grafana](docs/screenshots/z7833195425562_00623c4876374a2c127324e311fcfe67.jpg)
+*Grafana dashboard theo dõi hệ thống tại http://localhost:3000*
+
+---
+
 ## Quick Start
 
 Prerequisites:
