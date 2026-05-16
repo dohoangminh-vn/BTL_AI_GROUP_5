@@ -90,13 +90,17 @@ docker compose restart nginx
 - Show queued/processing/done job status from Redis/RQ.
 - Display detected plate, confidence, owner status and owner details.
 - Show Qdrant fuzzy suggestions when OCR result does not exactly match an owner.
+- **Batch upload** — select multiple images at once, process in parallel, view results table with real-time status per file.
+- **Multi-plate display** — when an image contains more than one vehicle, show the primary plate first and list all additional detected plates with their confidence scores.
 
 ### Admin UI
 
-- View detection history.
+- View detection history with summary statistics (total, known/stranger/unknown counts, daily chart).
 - Filter history by plate/status/confidence.
 - View stored vehicle image from MinIO.
+- Export detection history to CSV (Excel-compatible with BOM).
 - Add, edit and delete registered owners.
+- Address validation warning — highlights if the province/city entered does not match a known Vietnamese province (non-blocking, informational only).
 - Search owners by name, plate, phone, address or vehicle type.
 
 ### Backend API
@@ -196,8 +200,18 @@ function/       Plate OCR helper utilities
 test_image/     Demo images
 ```
 
+## CI/CD
+
+GitHub Actions runs automatically on every push to `main`/`master`:
+
+- **Build Frontend** — `npm ci` + `npm run build` + Docker image build
+- **Lint Backend** — Python compile check + ruff linter
+
+View results at: `https://github.com/dom587316/BTL_AI_GROUP_5/actions`
+
 ## Notes
 
 - The first Docker build can take several minutes because PyTorch and model dependencies are installed.
 - The first detection after a container restart is slower because YOLOv5 models are loaded into memory.
 - Grafana credentials depend on the existing Docker volume. If this is a fresh volume, the default is usually `admin/admin`.
+- Multi-plate detection depends on how many bounding boxes the YOLO LP_detector model returns. For auction/digital display images, the model may only detect one plate.
