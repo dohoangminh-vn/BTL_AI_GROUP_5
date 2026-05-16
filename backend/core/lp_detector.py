@@ -55,15 +55,12 @@ def detect_from_image(image: np.ndarray) -> dict:
     plates = _detector_model(img, size=640)
     list_plates = plates.pandas().xyxy[0].values.tolist()
 
-    result_plate = None
-    result_bbox = None
-    result_conf = None
-    result_crop = None
+    all_plates = []  # list of {license_plate, confidence, bbox}
 
     if len(list_plates) == 0:
         lp = read_plate(_ocr_model, img)
         if lp != "unknown":
-            result_plate = lp
+            all_plates.append({"license_plate": lp, "confidence": None, "bbox": None})
             cv2.putText(img, lp, (7, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
     else:
         for plate in list_plates:
@@ -78,45 +75,39 @@ def detect_from_image(image: np.ndarray) -> dict:
 
             lp = read_plate(_ocr_model, crop_img)
             if lp != "unknown":
-                result_plate = lp
-                result_bbox = [x, y, w, h]
-                result_conf = conf
-                result_crop = crop_img
+                all_plates.append({"license_plate": lp, "confidence": conf, "bbox": [x, y, w, h]})
                 cv2.putText(img, lp, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
-                break
+                continue
 
-            found = False
+            plate_found = False
             for cc in range(0, 2):
                 for ct in range(0, 2):
                     lp = read_plate(_ocr_model, deskew(crop_img, cc, ct))
                     if lp != "unknown":
-                        result_plate = lp
-                        result_bbox = [x, y, w, h]
-                        result_conf = conf
-                        result_crop = crop_img
-                        cv2.putText(
-                            img,
-                            lp,
-                            (x, y - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX,
-                            0.9,
-                            (36, 255, 12),
-                            2,
-                        )
-                        found = True
+                        all_plates.append({"license_plate": lp, "confidence": conf, "bbox": [x, y, w, h]})
+                        cv2.putText(img, lp, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
+                        plate_found = True
                         break
-                if found:
+                if plate_found:
                     break
-            if found:
-                break
+
+    # Sort by confidence descending (None = fallback OCR → xếp cuối)
+    all_plates.sort(key=lambda p: p["confidence"] if p["confidence"] is not None else -1, reverse=True)
+
+    primary = all_plates[0] if all_plates else None
+    result_crop = None
+    if primary and primary["bbox"]:
+        bx, by, bw, bh = primary["bbox"]
+        result_crop = img[by : by + bh, bx : bx + bw]
 
     return {
-        "license_plate": result_plate,
-        "confidence": result_conf,
-        "bbox": result_bbox,
+        "license_plate": primary["license_plate"] if primary else None,
+        "confidence": primary["confidence"] if primary else None,
+        "bbox": primary["bbox"] if primary else None,
         "image_size": [img.shape[1], img.shape[0]],
         "annotated_image": img,
         "crop_image": result_crop,
+        "all_plates": all_plates,
     }
 
 

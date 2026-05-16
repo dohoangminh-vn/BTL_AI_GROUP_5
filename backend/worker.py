@@ -62,5 +62,6 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
         "owner": dict(owner) if owner else None,
         "suggestions": suggestions,
         "image_url": image_url,
+        "all_plates": result.get("all_plates", []),
         "processing_seconds": round(perf_counter() - started_at, 4),
     }

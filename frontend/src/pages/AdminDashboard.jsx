@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { History, Lock, LogOut, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
+import { BarChart3, Download, History, Lock, LogOut, Pencil, PieChart, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
 
 const API_BASE = '/api';
 const emptyOwner = { full_name: '', license_plate: '', phone: '', address: '', vehicle_type: 'car' };
@@ -172,9 +172,72 @@ export default function AdminDashboard() {
     );
   }, [owners, searchQuery]);
 
+  const historyStats = useMemo(() => {
+    const byStatus = filteredHistory.reduce(
+      (acc, item) => {
+        const key = item.status || 'unknown';
+        acc[key] = (acc[key] || 0) + 1;
+        return acc;
+      },
+      { known: 0, stranger: 0, unknown: 0 },
+    );
+
+    const byDay = filteredHistory.reduce((acc, item) => {
+      if (!item.detected_at) return acc;
+      const day = new Date(item.detected_at).toLocaleDateString('vi-VN');
+      acc[day] = (acc[day] || 0) + 1;
+      return acc;
+    }, {});
+
+    const daily = Object.entries(byDay)
+      .map(([day, count]) => ({ day, count }))
+      .reverse()
+      .slice(-7);
+
+    return {
+      total: filteredHistory.length,
+      byStatus,
+      daily,
+      maxDaily: Math.max(1, ...daily.map((item) => item.count)),
+    };
+  }, [filteredHistory]);
+
   if (!token) return <LoginPage onLogin={setToken} />;
 
   const formatDate = (dateStr) => (dateStr ? new Date(dateStr).toLocaleString('vi-VN') : '-');
+
+  const csvValue = (value) => {
+    const text = value == null ? '' : String(value);
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+
+  const exportHistoryCsv = () => {
+    if (filteredHistory.length === 0) {
+      setMessage({ type: 'error', text: 'Không có dữ liệu lịch sử để xuất CSV' });
+      return;
+    }
+
+    const header = ['id', 'detected_at', 'license_plate', 'confidence', 'status', 'image_path'];
+    const rows = filteredHistory.map((item) => [
+      item.id,
+      item.detected_at ? new Date(item.detected_at).toISOString() : '',
+      item.license_plate || '',
+      item.confidence ?? '',
+      item.status || '',
+      item.image_path || '',
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvValue).join(',')).join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `recognition-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setMessage({ type: 'success', text: `Đã xuất ${filteredHistory.length} dòng lịch sử ra CSV` });
+  };
 
   const validatePlate = (plate) => {
     const v = plate.trim().toUpperCase();
@@ -319,6 +382,11 @@ export default function AdminDashboard() {
             <button onClick={activeTab === 'history' ? loadHistory : loadOwners} className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg">
               <RefreshCw size={18} /> Làm mới
             </button>
+            {activeTab === 'history' && (
+              <button onClick={exportHistoryCsv} className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg">
+                <Download size={18} /> Xuất CSV
+              </button>
+            )}
             {activeTab === 'owners' && (
               <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-cyan-500 text-white rounded-lg">
                 <Plus size={18} /> Thêm chủ xe
@@ -334,33 +402,92 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'history' ? (
-          <div className="flex-1 overflow-auto rounded-lg border border-slate-700">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-800 text-slate-400 sticky top-0">
-                <tr>
-                  <th className="p-4 font-medium">Thời gian</th>
-                  <th className="p-4 font-medium">Biển số</th>
-                  <th className="p-4 font-medium">Độ tin cậy</th>
-                  <th className="p-4 font-medium">Trạng thái</th>
-                  <th className="p-4 font-medium">Ảnh</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {loading ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
-                ) : filteredHistory.length === 0 ? (
-                  <tr><td colSpan="5" className="p-8 text-center text-slate-500">Chưa có lịch sử nhận diện.</td></tr>
-                ) : filteredHistory.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-800/30">
-                    <td className="p-4 text-slate-300">{formatDate(item.detected_at)}</td>
-                    <td className="p-4 font-mono font-medium text-white">{item.license_plate}</td>
-                    <td className="p-4 text-slate-300">{item.confidence ? `${(item.confidence * 100).toFixed(1)}%` : '-'}</td>
-                    <td className="p-4"><span className={item.status === 'known' ? 'text-green-400' : 'text-amber-400'}>{item.status === 'known' ? 'Đã đăng ký' : 'Người lạ'}</span></td>
-                    <td className="p-4">{item.image_path ? <button onClick={() => setImageModal(item.image_path)} className="text-cyan-400 hover:text-cyan-300">Xem ảnh</button> : '-'}</td>
+          <div className="flex-1 min-h-0 flex flex-col gap-4">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              <div className="rounded-lg border border-slate-700 bg-slate-900/60 p-4">
+                <div className="flex items-center justify-between text-slate-400 text-sm mb-3">
+                  <span>Tổng lịch sử</span>
+                  <History size={18} />
+                </div>
+                <div className="text-3xl font-bold text-white">{historyStats.total}</div>
+                <p className="text-xs text-slate-500 mt-1">Theo bộ lọc hiện tại</p>
+              </div>
+              <div className="rounded-lg border border-slate-700 bg-slate-900/60 p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-3">
+                  <PieChart size={18} />
+                  <span>Tỉ lệ trạng thái</span>
+                </div>
+                <div className="space-y-3">
+                  {[
+                    ['known', 'Đã đăng ký', 'bg-green-400'],
+                    ['stranger', 'Người lạ', 'bg-amber-400'],
+                    ['unknown', 'Không đọc được', 'bg-slate-500'],
+                  ].map(([key, label, color]) => {
+                    const count = historyStats.byStatus[key] || 0;
+                    const width = historyStats.total ? `${Math.max(5, (count / historyStats.total) * 100)}%` : '0%';
+                    return (
+                      <div key={key}>
+                        <div className="flex justify-between text-xs text-slate-300 mb-1">
+                          <span>{label}</span>
+                          <span>{count}</span>
+                        </div>
+                        <div className="h-2 rounded bg-slate-800 overflow-hidden">
+                          <div className={`h-full rounded ${color}`} style={{ width }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-700 bg-slate-900/60 p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-3">
+                  <BarChart3 size={18} />
+                  <span>Nhận diện theo ngày</span>
+                </div>
+                <div className="flex items-end gap-2 h-28">
+                  {historyStats.daily.length === 0 ? (
+                    <div className="w-full text-center text-slate-500 text-sm">Chưa có dữ liệu</div>
+                  ) : historyStats.daily.map((item) => (
+                    <div key={item.day} className="flex-1 min-w-0 h-full flex flex-col justify-end gap-2">
+                      <div className="text-center text-xs text-slate-300">{item.count}</div>
+                      <div
+                        className="rounded-t bg-cyan-500/80 min-h-[6px]"
+                        style={{ height: `${(item.count / historyStats.maxDaily) * 72}px` }}
+                      />
+                      <div className="text-[10px] text-slate-500 text-center truncate">{item.day}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto rounded-lg border border-slate-700">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-slate-800 text-slate-400 sticky top-0">
+                  <tr>
+                    <th className="p-4 font-medium">Thời gian</th>
+                    <th className="p-4 font-medium">Biển số</th>
+                    <th className="p-4 font-medium">Độ tin cậy</th>
+                    <th className="p-4 font-medium">Trạng thái</th>
+                    <th className="p-4 font-medium">Ảnh</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-800/50">
+                  {loading ? (
+                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                  ) : filteredHistory.length === 0 ? (
+                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">Chưa có lịch sử nhận diện.</td></tr>
+                  ) : filteredHistory.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-800/30">
+                      <td className="p-4 text-slate-300">{formatDate(item.detected_at)}</td>
+                      <td className="p-4 font-mono font-medium text-white">{item.license_plate}</td>
+                      <td className="p-4 text-slate-300">{item.confidence ? `${(item.confidence * 100).toFixed(1)}%` : '-'}</td>
+                      <td className="p-4"><span className={item.status === 'known' ? 'text-green-400' : item.status === 'stranger' ? 'text-amber-400' : 'text-slate-400'}>{item.status === 'known' ? 'Đã đăng ký' : item.status === 'stranger' ? 'Người lạ' : 'Không đọc được'}</span></td>
+                      <td className="p-4">{item.image_path ? <button onClick={() => setImageModal(item.image_path)} className="text-cyan-400 hover:text-cyan-300">Xem ảnh</button> : '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div className="flex-1 overflow-auto rounded-lg border border-slate-700">

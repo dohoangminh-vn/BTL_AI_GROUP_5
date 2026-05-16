@@ -110,6 +110,7 @@ async def detect_license_plate(
         "owner": owner,
         "suggestions": suggestions,
         "image_url": image_url,
+        "all_plates": result.get("all_plates", []),
     }
 
 
