@@ -4,6 +4,20 @@ import { History, Lock, LogOut, Pencil, Plus, RefreshCw, Search, SlidersHorizont
 const API_BASE = '/api';
 const emptyOwner = { full_name: '', license_plate: '', phone: '', address: '', vehicle_type: 'car' };
 
+const VIETNAM_PROVINCES = [
+  'hà nội', 'hồ chí minh', 'tp. hồ chí minh', 'tp.hồ chí minh', 'tp.hcm', 'sài gòn',
+  'đà nẵng', 'hải phòng', 'cần thơ', 'an giang', 'bà rịa - vũng tàu', 'bà rịa-vũng tàu',
+  'vũng tàu', 'bắc giang', 'bắc kạn', 'bạc liêu', 'bắc ninh', 'bến tre', 'bình định',
+  'bình dương', 'bình phước', 'bình thuận', 'cà mau', 'cao bằng', 'đắk lắk', 'đắk nông',
+  'điện biên', 'đồng nai', 'đồng tháp', 'gia lai', 'hà giang', 'hà nam', 'hà tĩnh',
+  'hải dương', 'hậu giang', 'hòa bình', 'hưng yên', 'khánh hòa', 'kiên giang', 'kon tum',
+  'lai châu', 'lâm đồng', 'lạng sơn', 'lào cai', 'long an', 'nam định', 'nghệ an',
+  'ninh bình', 'ninh thuận', 'phú thọ', 'phú yên', 'quảng bình', 'quảng nam', 'quảng ngãi',
+  'quảng ninh', 'quảng trị', 'sóc trăng', 'sơn la', 'tây ninh', 'thái bình', 'thái nguyên',
+  'thanh hóa', 'thừa thiên huế', 'thừa thiên - huế', 'huế', 'tiền giang', 'trà vinh',
+  'tuyên quang', 'vĩnh long', 'vĩnh phúc', 'yên bái',
+];
+
 function LoginPage({ onLogin }) {
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
@@ -85,8 +99,6 @@ export default function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [minConfidence, setMinConfidence] = useState(0);
 
-  if (!token) return <LoginPage onLogin={setToken} />;
-
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   const handleUnauthorized = () => {
@@ -134,10 +146,11 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
+    if (!token) return;
     setMessage(null);
     if (activeTab === 'history') loadHistory();
     else loadOwners();
-  }, [activeTab]);
+  }, [activeTab, token]);
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -159,6 +172,8 @@ export default function AdminDashboard() {
     );
   }, [owners, searchQuery]);
 
+  if (!token) return <LoginPage onLogin={setToken} />;
+
   const formatDate = (dateStr) => (dateStr ? new Date(dateStr).toLocaleString('vi-VN') : '-');
 
   const validatePlate = (plate) => {
@@ -168,6 +183,13 @@ export default function AdminDashboard() {
     if (!/^[0-9]{2}[A-Z][0-9A-Z]?-[0-9]{3,5}(\.[0-9]{1,2})?$/.test(v))
       return 'Biển số không đúng định dạng. VD hợp lệ: 30A-12345, 60B6-88888, 29BA-12345, 51A-123.45';
     return null;
+  };
+
+  const warnAddress = (address) => {
+    if (!address || !address.trim()) return null;
+    const lower = address.toLowerCase();
+    if (VIETNAM_PROVINCES.some((p) => lower.includes(p))) return null;
+    return 'Địa chỉ không tồn tại';
   };
 
   const addOwner = async () => {
@@ -408,7 +430,12 @@ export default function AdminDashboard() {
                 )}
               </div>
               <input type="text" placeholder="Số điện thoại" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.phone} onChange={(e) => setNewOwner({ ...newOwner, phone: e.target.value })} />
-              <input type="text" placeholder="Địa chỉ" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.address} onChange={(e) => setNewOwner({ ...newOwner, address: e.target.value })} />
+              <div>
+                <input type="text" placeholder="123 Đường ABC, Quận 1, TP. Hồ Chí Minh" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.address} onChange={(e) => setNewOwner({ ...newOwner, address: e.target.value })} />
+                {warnAddress(newOwner.address) && (
+                  <p className="text-yellow-400 text-xs mt-1 pl-1">⚠ {warnAddress(newOwner.address)}</p>
+                )}
+              </div>
               <select className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={newOwner.vehicle_type} onChange={(e) => setNewOwner({ ...newOwner, vehicle_type: e.target.value })}>
                 <option value="car">Ô tô</option>
                 <option value="motorbike">Xe máy</option>
@@ -430,7 +457,12 @@ export default function AdminDashboard() {
               <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.full_name} onChange={(e) => setEditingOwner({ ...editingOwner, full_name: e.target.value })} />
               <input type="text" disabled className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 font-mono text-slate-400" value={editingOwner.license_plate} />
               <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.phone || ''} onChange={(e) => setEditingOwner({ ...editingOwner, phone: e.target.value })} />
-              <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.address || ''} onChange={(e) => setEditingOwner({ ...editingOwner, address: e.target.value })} />
+              <div>
+                <input type="text" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.address || ''} onChange={(e) => setEditingOwner({ ...editingOwner, address: e.target.value })} />
+                {warnAddress(editingOwner.address) && (
+                  <p className="text-yellow-400 text-xs mt-1 pl-1">⚠ {warnAddress(editingOwner.address)}</p>
+                )}
+              </div>
               <select className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2" value={editingOwner.vehicle_type || 'car'} onChange={(e) => setEditingOwner({ ...editingOwner, vehicle_type: e.target.value })}>
                 <option value="car">Ô tô</option>
                 <option value="motorbike">Xe máy</option>
