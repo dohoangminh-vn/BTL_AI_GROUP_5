@@ -1,55 +1,55 @@
-# VN PlateAI - License Plate Recognition System
+# VN PlateAI — Hệ thống nhận diện biển số xe Việt Nam
 
-Hệ thống nhận diện biển số xe Việt Nam và tra cứu thông tin chủ xe. Dự án được đóng gói bằng Docker Compose để giảng viên có thể khởi động toàn bộ hệ thống bằng một lệnh.
+Hệ thống nhận diện biển số xe Việt Nam và tra cứu thông tin chủ xe. Dự án được đóng gói bằng Docker Compose để có thể khởi động toàn bộ hệ thống chỉ bằng một lệnh.
 
-## Use Case
+## Trường hợp sử dụng
 
 Hệ thống hỗ trợ kiểm soát xe ra vào tại cổng chung cư, công ty hoặc bãi xe:
 
 - Nhân viên trực cổng tải ảnh hoặc dùng camera để nhận diện biển số.
-- Backend chạy YOLOv5 để phát hiện biển số và OCR ký tự.
+- Backend chạy YOLOv5 để phát hiện vùng biển số và OCR ký tự.
 - Hệ thống tra cứu PostgreSQL để xác định chủ xe đã đăng ký hay người lạ.
 - Ảnh bằng chứng được lưu vào MinIO.
-- Redis/RQ xử lý nhận diện nền để UI không bị treo khi nhiều request.
-- Qdrant gợi ý biển số gần đúng khi OCR sai nhẹ.
-- Prometheus/Grafana theo dõi request, latency, confidence và queue depth.
+- Redis/RQ xử lý nhận diện nền để giao diện không bị treo khi nhiều yêu cầu.
+- Qdrant gợi ý biển số gần đúng khi OCR đọc sai nhẹ.
+- Prometheus/Grafana theo dõi lượng yêu cầu, độ trễ, độ tin cậy và độ sâu hàng đợi.
 
-## Architecture
+## Kiến trúc hệ thống
 
 ```text
-Browser
+Trình duyệt
   |
   v
 Nginx :80
   |-- /              -> React Frontend
   |-- /api/*         -> FastAPI Backend
-  |-- /metrics       -> Backend metrics
-  |-- /minio/*       -> MinIO image proxy
+  |-- /metrics       -> Metrics backend
+  |-- /minio/*       -> Proxy ảnh MinIO
 
 FastAPI Backend
   |-- YOLOv5 detector + OCR
-  |-- PostgreSQL: owners, detection history
-  |-- MinIO: original vehicle images
-  |-- Redis/RQ: async detection jobs
-  |-- Qdrant: fuzzy owner matching by plate vector
+  |-- PostgreSQL: chủ xe, lịch sử nhận diện
+  |-- MinIO: lưu ảnh xe gốc
+  |-- Redis/RQ: hàng đợi nhận diện bất đồng bộ
+  |-- Qdrant: tìm kiếm chủ xe theo vector biển số
 
-Prometheus -> scrape backend metrics
-Grafana    -> provisioned monitoring dashboard
+Prometheus -> thu thập metrics từ backend
+Grafana    -> dashboard giám sát được cấu hình sẵn
 ```
 
-## Services
+## Các dịch vụ
 
-| Service | Purpose | URL |
+| Dịch vụ | Mục đích | URL |
 | --- | --- | --- |
-| Nginx | Reverse proxy / load balancer | http://localhost |
-| Frontend | User UI and Admin UI | http://localhost |
-| Backend | FastAPI API | http://localhost:8000/docs |
-| PostgreSQL | Owners and history database | localhost:5432 |
-| MinIO | Object storage for images | http://localhost:9001 |
-| Redis | Message queue for detection jobs | localhost:6379 |
-| Qdrant | Vector DB for fuzzy plate matching | http://localhost:6333/dashboard |
-| Prometheus | Metrics collection | http://localhost:9090 |
-| Grafana | Monitoring dashboard | http://localhost:3000 |
+| Nginx | Reverse proxy / cân bằng tải | http://localhost |
+| Frontend | Giao diện người dùng và quản trị | http://localhost |
+| Backend | API FastAPI | http://localhost:8000/docs |
+| PostgreSQL | Cơ sở dữ liệu chủ xe và lịch sử | localhost:5432 |
+| MinIO | Lưu trữ ảnh | http://localhost:9001 |
+| Redis | Hàng đợi xử lý nhận diện | localhost:6379 |
+| Qdrant | Vector DB tìm kiếm biển số tương tự | http://localhost:6333/dashboard |
+| Prometheus | Thu thập metrics | http://localhost:9090 |
+| Grafana | Dashboard giám sát | http://localhost:3000 |
 
 ## Giao diện
 
@@ -64,11 +64,11 @@ Grafana    -> provisioned monitoring dashboard
 ![Camera trực tiếp](docs/screenshots/z7833195252992_bd4a7663aa6032015fd8d1f42267c5ce.jpg)
 *Nhận diện qua camera trực tiếp, hỗ trợ chế độ tự động quét mỗi 2 giây*
 
-### Batch upload — Nhận diện hàng loạt
-![Batch chọn ảnh](docs/screenshots/z7833195309966_7feeb5eab6a246c0b827ead589c2f68b.jpg)
+### Nhận diện hàng loạt
+![Chọn ảnh hàng loạt](docs/screenshots/z7833195309966_7feeb5eab6a246c0b827ead589c2f68b.jpg)
 *Chọn nhiều ảnh cùng lúc (tối đa 20 ảnh)*
 
-![Batch kết quả](docs/screenshots/z7833195368544_4d2505550ff7eaa5b0fe0feaff547815.jpg)
+![Kết quả hàng loạt](docs/screenshots/z7833195368544_4d2505550ff7eaa5b0fe0feaff547815.jpg)
 *Bảng kết quả xử lý song song với thanh tiến độ realtime*
 
 ### Bảng quản trị — Quản lý chủ xe
@@ -76,26 +76,26 @@ Grafana    -> provisioned monitoring dashboard
 *Danh sách chủ xe đã đăng ký, tìm kiếm và thao tác CRUD*
 
 ![Thêm chủ xe](docs/screenshots/z7833195252938_216f936233e0b619d752ae5a0db1b609.jpg)
-*Form thêm chủ xe mới với validation địa chỉ*
+*Form thêm chủ xe mới với cảnh báo kiểm tra địa chỉ*
 
 ### Bảng quản trị — Lịch sử nhận diện
 ![Lịch sử](docs/screenshots/z7833195252988_e2ceb8e076f14e9b85f42bc24833cafa.jpg)
 *Lịch sử nhận diện với thống kê trạng thái, biểu đồ theo ngày và xuất CSV*
 
-### Monitoring — Grafana
+### Giám sát — Grafana
 ![Grafana](docs/screenshots/z7833195425562_00623c4876374a2c127324e311fcfe67.jpg)
-*Grafana dashboard theo dõi hệ thống tại http://localhost:3000*
+*Dashboard Grafana theo dõi hệ thống tại http://localhost:3000*
 
 ---
 
-## Quick Start
+## Khởi động nhanh
 
-Prerequisites:
+Yêu cầu:
 
-- Docker Desktop 4.x or newer
+- Docker Desktop 4.x trở lên
 - Git
 
-Run:
+Chạy:
 
 ```bash
 git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
@@ -104,96 +104,96 @@ copy .env.example .env
 docker compose up -d --build
 ```
 
-Then open:
+Sau đó truy cập:
 
-- Main UI: http://localhost
-- Admin UI: http://localhost/admin
-- API docs: http://localhost:8000/docs
+- Giao diện chính: http://localhost
+- Trang quản trị: http://localhost (nhấn nút Quản trị góc trên phải)
+- Tài liệu API: http://localhost/api/docs
 - Grafana: http://localhost:3000
 - MinIO Console: http://localhost:9001
 
-If Nginx returns `502` immediately after rebuilding backend/frontend, restart it once:
+Nếu Nginx trả về `502` ngay sau khi build lại backend/frontend, khởi động lại một lần:
 
 ```bash
 docker compose restart nginx
 ```
 
-## Main Features
+## Tính năng chính
 
-### User UI
+### Giao diện người dùng
 
-- Upload image or capture from camera.
-- Submit detection through `/api/detect/async`.
-- Show queued/processing/done job status from Redis/RQ.
-- Display detected plate, confidence, owner status and owner details.
-- Show Qdrant fuzzy suggestions when OCR result does not exactly match an owner.
-- **Batch upload** — select multiple images at once, process in parallel, view results table with real-time status per file.
-- **Multi-plate display** — when an image contains more than one vehicle, show the primary plate first and list all additional detected plates with their confidence scores.
+- Tải ảnh lên hoặc chụp từ camera trực tiếp.
+- Gửi yêu cầu nhận diện qua `/api/detect/async`.
+- Hiển thị trạng thái job (đang xếp hàng / đang xử lý / hoàn thành) từ Redis/RQ.
+- Hiển thị biển số nhận diện, độ tin cậy, trạng thái chủ xe và thông tin chi tiết.
+- Hiển thị gợi ý biển số gần đúng từ Qdrant khi OCR không khớp chính xác.
+- **Nhận diện hàng loạt** — chọn nhiều ảnh cùng lúc, xử lý song song, xem bảng kết quả với trạng thái từng file theo thời gian thực.
+- **Hiển thị nhiều biển số** — khi ảnh có nhiều xe, hiển thị biển số chính trước rồi liệt kê các biển số phụ kèm độ tin cậy.
 
-### Admin UI
+### Giao diện quản trị
 
-- View detection history with summary statistics (total, known/stranger/unknown counts, daily chart).
-- Filter history by plate/status/confidence.
-- View stored vehicle image from MinIO.
-- Export detection history to CSV (Excel-compatible with BOM).
-- Add, edit and delete registered owners.
-- Address validation warning — highlights if the province/city entered does not match a known Vietnamese province (non-blocking, informational only).
-- Search owners by name, plate, phone, address or vehicle type.
+- Xem lịch sử nhận diện kèm thống kê tổng hợp (tổng số, đã đăng ký/người lạ/không đọc được, biểu đồ theo ngày).
+- Lọc lịch sử theo biển số, trạng thái, độ tin cậy.
+- Xem ảnh xe đã lưu từ MinIO.
+- Xuất lịch sử nhận diện ra file CSV (tương thích Excel với BOM).
+- Thêm, sửa, xóa thông tin chủ xe.
+- Cảnh báo kiểm tra địa chỉ — thông báo nếu tỉnh/thành phố nhập vào không khớp với danh sách 63 tỉnh thành Việt Nam (không chặn, chỉ mang tính thông báo).
+- Tìm kiếm chủ xe theo tên, biển số, số điện thoại, địa chỉ hoặc loại xe.
 
-### Backend API
+### API Backend
 
-Important endpoints:
+Các endpoint quan trọng:
 
-- `POST /api/detect` - synchronous detection.
-- `POST /api/detect/async` - enqueue image detection job.
-- `GET /api/detect/status/{job_id}` - poll async job status.
-- `GET /api/owners` - list owners.
-- `POST /api/owners` - create owner.
-- `PUT /api/owners/{owner_id}` - update owner.
-- `DELETE /api/owners/{owner_id}` - delete owner.
-- `GET /api/history` - list recent detection history.
-- `GET /metrics` - Prometheus metrics.
+- `POST /api/detect` — nhận diện đồng bộ.
+- `POST /api/detect/async` — đưa yêu cầu nhận diện vào hàng đợi.
+- `GET /api/detect/status/{job_id}` — kiểm tra trạng thái job.
+- `GET /api/owners` — danh sách chủ xe.
+- `POST /api/owners` — thêm chủ xe.
+- `PUT /api/owners/{owner_id}` — cập nhật chủ xe.
+- `DELETE /api/owners/{owner_id}` — xóa chủ xe.
+- `GET /api/history` — lịch sử nhận diện gần đây.
+- `GET /metrics` — metrics Prometheus.
 
-## Vector Search
+## Tìm kiếm vector
 
-Each registered plate is normalized and converted into a deterministic vector. The vector is stored in Qdrant with owner metadata. When OCR reads a plate that does not exactly exist in PostgreSQL, the backend searches Qdrant for similar plates and returns suggestions.
+Mỗi biển số đã đăng ký được chuẩn hóa và chuyển thành vector. Vector được lưu vào Qdrant kèm thông tin chủ xe. Khi OCR đọc một biển số không tồn tại chính xác trong PostgreSQL, backend tìm kiếm Qdrant để gợi ý các biển số tương tự.
 
-Example:
+Ví dụ:
 
 ```text
-OCR result: 51A-123.46
-Exact DB match: not found
-Qdrant suggestion: 51A-123.45, distance 1 character
+OCR đọc được : 51A-123.46
+Tìm trong DB : không thấy
+Qdrant gợi ý : 51A-123.45, sai khác 1 ký tự
 ```
 
-## Monitoring
+## Giám sát
 
-Prometheus scrapes backend metrics from `/metrics`. Grafana is provisioned with the `Plate Recognition Monitoring` dashboard, including:
+Prometheus thu thập metrics từ `/metrics`. Grafana được cấu hình sẵn với dashboard `Plate Recognition Monitoring`, bao gồm:
 
-- Detection throughput by mode/result.
-- Detection latency p50/p95.
-- Redis queue depth.
-- Average confidence by owner status.
-- Backend API request rate.
+- Lưu lượng nhận diện theo chế độ/kết quả.
+- Độ trễ nhận diện p50/p95.
+- Độ sâu hàng đợi Redis.
+- Độ tin cậy trung bình theo trạng thái chủ xe.
+- Tốc độ yêu cầu API backend.
 
-Generated business metrics:
+Các metrics nghiệp vụ:
 
 - `license_plate_detection_jobs_total`
 - `license_plate_detection_latency_seconds`
 - `license_plate_detection_confidence`
 - `license_plate_detection_queue_depth`
 
-## Demo Checklist
+## Hướng dẫn demo
 
-1. Open http://localhost and upload `test_image/3.jpg`.
-2. Watch the UI show async job status, then detection result.
-3. Open http://localhost/admin and verify the new history row.
-4. Open the stored image from the history table.
-5. Query `http://localhost/api/owners/51A-123.46` and show Qdrant suggestion for `51A-123.45`.
-6. Open Grafana at http://localhost:3000 and view the `Plate Recognition Monitoring` dashboard.
-7. Open Prometheus at http://localhost:9090 and query `license_plate_detection_jobs_total`.
+1. Mở http://localhost và tải lên ảnh `test_image/3.jpg`.
+2. Quan sát giao diện hiển thị trạng thái job, sau đó hiện kết quả nhận diện.
+3. Mở trang quản trị và xác nhận dòng lịch sử mới được thêm.
+4. Mở ảnh đã lưu từ bảng lịch sử.
+5. Thử tính năng nhận diện hàng loạt với nhiều ảnh trong thư mục `test_image/`.
+6. Mở Grafana tại http://localhost:3000 và xem dashboard `Plate Recognition Monitoring`.
+7. Mở Prometheus tại http://localhost:9090 và truy vấn `license_plate_detection_jobs_total`.
 
-## Common Commands
+## Lệnh hay dùng
 
 ```bash
 docker compose ps
@@ -204,9 +204,9 @@ docker compose down
 docker compose down -v
 ```
 
-## Environment
+## Biến môi trường
 
-Copy `.env.example` to `.env` and edit values if needed. Do not commit real passwords, API keys or tokens.
+Sao chép `.env.example` thành `.env` và chỉnh sửa nếu cần. Không commit mật khẩu thật, API key hoặc token vào git.
 
 ```env
 POSTGRES_DB=license_plate_db
@@ -222,33 +222,34 @@ MINIO_CONSOLE_PORT=9001
 REDIS_PORT=6379
 ```
 
-## Project Structure
+## Cấu trúc thư mục
 
 ```text
-backend/        FastAPI API, worker, AI integration, DB/storage/vector services
-frontend/       React + Vite user/admin interface
-database/       PostgreSQL initialization script
-grafana/        Provisioned datasource and monitoring dashboard
-nginx/          Reverse proxy configuration
-prometheus/     Prometheus scrape configuration
-model/          YOLOv5 detector and OCR weights
-yolov5/         YOLOv5 source code
-function/       Plate OCR helper utilities
-test_image/     Demo images
+backend/        API FastAPI, worker, tích hợp AI, dịch vụ DB/lưu trữ/vector
+frontend/       Giao diện React + Vite cho người dùng và quản trị
+database/       Script khởi tạo PostgreSQL
+grafana/        Cấu hình datasource và dashboard giám sát
+nginx/          Cấu hình reverse proxy
+prometheus/     Cấu hình thu thập metrics
+model/          Trọng số mô hình YOLOv5 detector và OCR
+yolov5/         Mã nguồn YOLOv5
+function/       Tiện ích xử lý OCR biển số
+test_image/     Ảnh mẫu để demo
+docs/           Tài liệu và ảnh chụp màn hình giao diện
 ```
 
 ## CI/CD
 
-GitHub Actions runs automatically on every push to `main`/`master`:
+GitHub Actions tự động chạy mỗi khi push lên nhánh `main` hoặc `master`:
 
-- **Build Frontend** — `npm ci` + `npm run build` + Docker image build
-- **Lint Backend** — Python compile check + ruff linter
+- **Build Frontend** — `npm ci` + `npm run build` + build Docker image
+- **Lint Backend** — kiểm tra cú pháp Python + ruff linter
 
-View results at: `https://github.com/dom587316/BTL_AI_GROUP_5/actions`
+Xem kết quả tại: `https://github.com/dom587316/BTL_AI_GROUP_5/actions`
 
-## Notes
+## Lưu ý
 
-- The first Docker build can take several minutes because PyTorch and model dependencies are installed.
-- The first detection after a container restart is slower because YOLOv5 models are loaded into memory.
-- Grafana credentials depend on the existing Docker volume. If this is a fresh volume, the default is usually `admin/admin`.
-- Multi-plate detection depends on how many bounding boxes the YOLO LP_detector model returns. For auction/digital display images, the model may only detect one plate.
+- Lần build Docker đầu tiên có thể mất vài phút do cài đặt PyTorch và các thư viện mô hình.
+- Lần nhận diện đầu tiên sau khi khởi động lại container sẽ chậm hơn do cần nạp mô hình YOLOv5 vào bộ nhớ.
+- Thông tin đăng nhập Grafana phụ thuộc vào Docker volume hiện có. Nếu là volume mới, mặc định thường là `admin/admin`.
+- Tính năng phát hiện nhiều biển số phụ thuộc vào số vùng ảnh mà mô hình YOLO LP_detector trả về. Với ảnh biển số điện tử hoặc bảng đấu giá, mô hình có thể chỉ phát hiện một biển số.
