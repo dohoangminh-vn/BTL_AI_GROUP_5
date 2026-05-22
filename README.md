@@ -420,9 +420,7 @@ graph TD
     
     W1 & W2 --> Done[Worker cập nhật status: done]:::worker
     
-    loop Polling độc lập từng file
-        Client -.->|Theo dõi tiến độ| Done
-    end
+    Client -.->|Theo dõi tiến độ bằng Polling| Done
     Done --> Render[Cập nhật bảng kết quả và thanh tiến độ tổng thể]:::client
 ```
 
