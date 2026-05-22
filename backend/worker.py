@@ -1,5 +1,11 @@
 import asyncio
+import json
+import os
 from time import perf_counter
+
+import cv2
+import numpy as np
+from redis import Redis
 
 from .core.lp_detector import detect_from_bytes
 from .db.crud import find_owner, save_history
@@ -65,3 +71,93 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
         "all_plates": result.get("all_plates", []),
         "processing_seconds": round(perf_counter() - started_at, 4),
     }
+
+
+def process_stream_detection_job(
+    frame_bytes: bytes,
+    crop_bytes: bytes,
+    plate_text: str,
+    confidence: float,
+    bbox: list,
+) -> dict:
+    """Process a stream detection: OCR on crop, save to DB, publish via Redis Pub/Sub."""
+    import sys
+
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from function.helper import read_plate
+    from function.utils_rotate import deskew
+
+    started_at = perf_counter()
+
+    # OCR the crop if plate_text is not provided
+    license_plate = plate_text if plate_text else None
+    if not license_plate:
+        arr = np.frombuffer(crop_bytes, np.uint8)
+        crop_img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if crop_img is not None:
+            from .core.lp_detector import _load_models, _ocr_model
+
+            _load_models()
+            lp = read_plate(_ocr_model, crop_img)
+            if lp == "unknown":
+                for cc in range(2):
+                    for ct in range(2):
+                        lp = read_plate(_ocr_model, deskew(crop_img, cc, ct))
+                        if lp != "unknown":
+                            break
+                    if lp != "unknown":
+                        break
+            license_plate = lp if lp != "unknown" else None
+
+    status = "unknown"
+    owner = None
+    image_url = None
+    history_id = None
+
+    if license_plate:
+        image_url, _ = upload_image(frame_bytes, "stream_capture.jpg")
+
+        async def _db():
+            await init_pool()
+            try:
+                pool = get_pool()
+                found_owner = await find_owner(pool, license_plate)
+                found_status = "known" if found_owner else "stranger"
+                hid = await save_history(
+                    pool,
+                    license_plate=license_plate,
+                    image_url=image_url,
+                    confidence=confidence,
+                    status=found_status,
+                    owner_id=found_owner["id"] if found_owner else None,
+                )
+                return found_owner, found_status, hid
+            finally:
+                await close_pool()
+
+        owner, status, history_id = asyncio.run(_db())
+
+    result = {
+        "type": "stream_detection",
+        "history_id": history_id,
+        "license_plate": license_plate,
+        "confidence": confidence,
+        "bbox": bbox,
+        "found": license_plate is not None,
+        "status": status,
+        "owner": dict(owner) if owner else None,
+        "image_url": image_url,
+        "processing_seconds": round(perf_counter() - started_at, 4),
+    }
+
+    # Publish to Redis for WebSocket broadcast
+    try:
+        r = Redis(
+            host=os.getenv("REDIS_HOST", "localhost"),
+            port=int(os.getenv("REDIS_PORT", 6379)),
+        )
+        r.publish("detection_results", json.dumps(result, default=str))
+    except Exception:
+        pass
+
+    return result

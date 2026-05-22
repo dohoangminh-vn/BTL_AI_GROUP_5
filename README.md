@@ -21,18 +21,23 @@ Trình duyệt
   |
   v
 Nginx :80
-  |-- /              -> React Frontend
+  |-- /              -> React Frontend (Nhận diện ảnh/camera/batch)
+  |-- /live          -> React Frontend (Giám sát real-time)
+  |-- /admin         -> React Frontend (Quản trị)
   |-- /api/*         -> FastAPI Backend
+  |-- /api/ws/*      -> WebSocket (kết quả real-time)
   |-- /metrics       -> Metrics backend
   |-- /minio/*       -> Proxy ảnh MinIO
 
 FastAPI Backend
-  |-- YOLOv5 detector + OCR
+  |-- YOLOv5 LP_detector (phát hiện vùng biển số)
+  |-- YOLOv5 LP_ocr      (nhận dạng ký tự biển số)
   |-- PostgreSQL: chủ xe, lịch sử nhận diện
-  |-- MinIO: lưu ảnh xe gốc
-  |-- Redis/RQ: hàng đợi nhận diện bất đồng bộ
+  |-- MinIO: lưu ảnh xe gốc, annotated, crop
+  |-- Redis/RQ: hàng đợi nhận diện bất đồng bộ + Pub/Sub
   |-- Qdrant: tìm kiếm chủ xe theo vector biển số
 
+RQ Worker: xử lý detect/OCR nền → lưu DB → publish Redis
 Prometheus -> thu thập metrics từ backend
 Grafana    -> dashboard giám sát được cấu hình sẵn
 ```
@@ -107,8 +112,9 @@ docker compose up -d --build
 Sau đó truy cập:
 
 - Giao diện chính: http://localhost
-- Trang quản trị: http://localhost (nhấn nút Quản trị góc trên phải)
-- Tài liệu API: http://localhost/api/docs
+- Giám sát real-time: http://localhost/live
+- Trang quản trị: http://localhost/admin
+- Tài liệu API: http://localhost/docs (hoặc http://localhost:8000/docs)
 - Grafana: http://localhost:3000
 - MinIO Console: http://localhost:9001
 
@@ -220,6 +226,10 @@ MINIO_PORT=9000
 MINIO_CONSOLE_PORT=9001
 
 REDIS_PORT=6379
+
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=your_admin_password_here
+ADMIN_SECRET_KEY=your_jwt_secret_key_here
 ```
 
 ## Cấu trúc thư mục
@@ -244,8 +254,71 @@ GitHub Actions tự động chạy mỗi khi push lên nhánh `main` hoặc `mas
 
 - **Build Frontend** — `npm ci` + `npm run build` + build Docker image
 - **Lint Backend** — kiểm tra cú pháp Python + ruff linter
+- **Docker Hub** — build và push image `vn-plateai-backend` + `vn-plateai-frontend` lên Docker Hub
 
 Xem kết quả tại: `https://github.com/dom587316/BTL_AI_GROUP_5/actions`
+
+## Mô hình AI
+
+Hệ thống sử dụng 2 mô hình YOLOv5 custom-trained:
+
+### LP_detector — Phát hiện vùng biển số
+
+- **Kiến trúc**: YOLOv5 (object detection)
+- **Nhiệm vụ**: Phát hiện vùng chứa biển số xe trong ảnh
+- **Đầu vào**: Ảnh RGB (resize 640px)
+- **Đầu ra**: Bounding boxes + confidence score
+- **Trọng số**: `model/LP_detector_nano_61.pt`
+
+### LP_ocr — Nhận dạng ký tự
+
+- **Kiến trúc**: YOLOv5 (character detection)
+- **Nhiệm vụ**: Đọc từng ký tự trên biển số đã cắt
+- **Confidence threshold**: 0.60
+- **Xử lý bổ sung**: Deskew (nắn thẳng biển nghiêng), thử nhiều hướng xoay
+- **Trọng số**: `model/LP_ocr_nano_62.pt`
+
+### Pipeline xử lý
+
+```text
+Ảnh xe → LP_detector → crop vùng biển số → deskew → LP_ocr → chuỗi ký tự
+   → chuẩn hóa biển số → tra PostgreSQL (chính xác)
+   → nếu không tìm thấy → Qdrant (tìm tương tự qua vector)
+```
+
+Khi dùng chế độ Stream (giám sát real-time), pipeline chia 2 giai đoạn:
+1. **Fast path** (~100ms): chỉ chạy LP_detector để vẽ overlay lên video
+2. **Background**: khi phát hiện ổn định (≥3 frame), enqueue RQ job để chạy OCR + lưu DB
+
+## Dependency
+
+### Backend (Python 3.10)
+
+Các thư viện chính được khai báo trong `requirements.txt` và `requirements_backend.txt`:
+
+| Thư viện | Mục đích |
+|---|---|
+| fastapi + uvicorn | Web framework + server |
+| torch + torchvision | YOLOv5 inference |
+| opencv-python | Xử lý ảnh |
+| asyncpg | PostgreSQL async driver |
+| minio | MinIO S3 client |
+| redis + rq | Message queue |
+| qdrant-client | Vector database client |
+| prometheus-fastapi-instrumentator | Metrics |
+| PyJWT | Authentication |
+
+### Frontend (Node.js 20)
+
+Các thư viện chính được khai báo trong `frontend/package.json`:
+
+| Thư viện | Mục đích |
+|---|---|
+| react + react-dom | UI framework |
+| react-router-dom | Client-side routing |
+| lucide-react | Icon library |
+| vite | Build tool |
+| tailwindcss | CSS framework |
 
 ## Lưu ý
 

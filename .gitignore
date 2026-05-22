@@ -13,4 +13,8 @@ cache_ch.jpg
 edge.jpg
 line.jpg
 crop.jpg
+extract_pdf.py
+requirements_extracted.txt
+pdf_content.txt
+
 

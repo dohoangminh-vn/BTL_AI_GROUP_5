@@ -20,8 +20,8 @@ def _load_models():
     global _detector_model, _ocr_model
     if _detector_model is None or _ocr_model is None:
         yolov5_path = os.path.join(BASE_DIR, "yolov5")
-        detector_path = os.path.join(BASE_DIR, "model", "LP_detector.pt")
-        ocr_path = os.path.join(BASE_DIR, "model", "LP_ocr.pt")
+        detector_path = os.path.join(BASE_DIR, "model", "LP_detector_nano_61.pt")
+        ocr_path = os.path.join(BASE_DIR, "model", "LP_ocr_nano_62.pt")
         _detector_model = torch.hub.load(
             yolov5_path,
             "custom",
@@ -115,3 +115,44 @@ def detect_from_bytes(image_bytes: bytes) -> dict:
     arr = np.frombuffer(image_bytes, np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     return detect_from_image(img)
+
+
+def detect_only(image: np.ndarray) -> list[dict]:
+    """Detect license plate regions WITHOUT OCR (fast path for stream).
+
+    Returns a list of dicts, each with bbox, confidence, image_size, and
+    crop_bytes (JPEG-encoded crop of the plate region).
+    """
+    if image is None:
+        return []
+
+    _load_models()
+    img = image.copy()
+
+    max_dim = 1280
+    h_orig, w_orig = img.shape[:2]
+    if max(h_orig, w_orig) > max_dim:
+        scale = max_dim / max(h_orig, w_orig)
+        img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)))
+
+    plates = _detector_model(img, size=640)
+    list_plates = plates.pandas().xyxy[0].values.tolist()
+
+    results = []
+    for plate in list_plates:
+        x = int(plate[0])
+        y = int(plate[1])
+        w = int(plate[2] - plate[0])
+        h = int(plate[3] - plate[1])
+        conf = float(plate[4])
+        crop_img = img[y : y + h, x : x + w]
+        _, crop_buf = cv2.imencode(".jpg", crop_img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        results.append(
+            {
+                "bbox": [x, y, w, h],
+                "confidence": conf,
+                "image_size": [img.shape[1], img.shape[0]],
+                "crop_bytes": crop_buf.tobytes(),
+            }
+        )
+    return results

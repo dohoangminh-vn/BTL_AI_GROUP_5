@@ -1,6 +1,7 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
-import { Camera, LayoutDashboard } from 'lucide-react';
+import { Camera, LayoutDashboard, MonitorPlay } from 'lucide-react';
 import AdminDashboard from './pages/AdminDashboard';
+import LiveMonitor from './pages/LiveMonitor';
 import UserDashboard from './pages/UserDashboard';
 
 function App() {
@@ -17,6 +18,10 @@ function App() {
           <div className="flex gap-2">
             <Link to="/" className="px-4 py-2 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
               <Camera size={18} />
+              <span>Nhận diện</span>
+            </Link>
+            <Link to="/live" className="px-4 py-2 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
+              <MonitorPlay size={18} />
               <span>Giám sát</span>
             </Link>
             <Link to="/admin" className="px-4 py-2 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2">
@@ -28,6 +33,7 @@ function App() {
         <main className="flex-1 p-4 md:p-6">
           <Routes>
             <Route path="/" element={<UserDashboard />} />
+            <Route path="/live" element={<LiveMonitor />} />
             <Route path="/admin" element={<AdminDashboard />} />
           </Routes>
         </main>

@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from .api.routes import auth, detect, owners
+from .api.routes import auth, detect, owners, stream, websocket
+from .api.routes.websocket import start_broadcaster, stop_broadcaster
 from .db.crud import get_all_owners
 from .db.database import close_pool, init_pool
 from .services.vector_search import sync_owner_vectors
@@ -21,7 +22,9 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(sync_owner_vectors, owner_rows)
     except Exception as exc:
         print(f"Warning: Could not sync Qdrant owner vectors: {exc}")
+    start_broadcaster()
     yield
+    stop_broadcaster()
     await close_pool()
 
 
@@ -42,6 +45,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api", tags=["Xác thực"])
 app.include_router(detect.router, prefix="/api", tags=["Nhận diện"])
 app.include_router(owners.router, prefix="/api", tags=["Tra cứu chủ xe"])
+app.include_router(stream.router, prefix="/api", tags=["Stream thời gian thực"])
+app.include_router(websocket.router, prefix="/api", tags=["WebSocket"])
 
 Instrumentator().instrument(app).expose(app)
 
