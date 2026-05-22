@@ -293,6 +293,19 @@ Tìm trong DB : không thấy
 Qdrant gợi ý : 51A-123.45, sai khác 1 ký tự
 ```
 
+#### Sơ đồ đồng bộ và truy vấn Vector
+```mermaid
+graph LR
+    subgraph PostgreSQL [Cơ sở dữ liệu quan hệ]
+        ID1[(ID: 1, Biển số: 30A-123.45)]
+    end
+    subgraph Qdrant [Vector DB]
+        V1[Vector: [0.12, 0.45, ..., 0.89]]
+        Payload[Payload: Owner ID, Plate]
+    end
+    PostgreSQL ==>|Đồng bộ tự động khi CRUD chủ xe| Qdrant
+```
+
 ## Giám sát
 
 Prometheus thu thập metrics từ `/metrics`. Grafana được cấu hình sẵn với dashboard `Plate Recognition Monitoring`, bao gồm:
@@ -309,6 +322,25 @@ Các metrics nghiệp vụ:
 - `license_plate_detection_latency_seconds`
 - `license_plate_detection_confidence`
 - `license_plate_detection_queue_depth`
+
+#### Sơ đồ cơ chế hoạt động của Prometheus & Grafana
+```mermaid
+graph TD
+    classDef client fill:#eff6ff,stroke:#3b82f6,stroke-width:2px;
+    classDef service fill:#f5f3ff,stroke:#8b5cf6,stroke-width:2px;
+    classDef db fill:#fef2f2,stroke:#ef4444,stroke-width:2px;
+
+    API[FastAPI App /metrics]:::service -->|Phơi bày thông số| Prom[Prometheus Engine]:::service
+    Prom -->|Định kỳ Pull metrics| API
+    
+    subgraph Monitor [Hệ thống giám sát]
+        Prom -->|Lưu trữ Time-series| PromDB[(Prometheus DB)]:::db
+        Graf[Grafana Dashboard]:::service -->|Query metrics| PromDB
+        Graf -->|Query lịch sử| Postgres[(PostgreSQL)]:::db
+    end
+    
+    User[Quản trị viên / Dev]:::client -->|Truy cập dashboard| Graf
+```
 
 ## Phân tích kỹ thuật chuyên sâu
 
@@ -502,6 +534,28 @@ GitHub Actions tự động chạy mỗi khi push lên nhánh `main` hoặc `mas
 - **Build Frontend** — `npm ci` + `npm run build` + build Docker image
 - **Lint Backend** — kiểm tra cú pháp Python + ruff linter
 - **Docker Hub** — build và push image `vn-plateai-backend` + `vn-plateai-frontend` lên Docker Hub
+
+#### Sơ đồ luồng CI/CD Pipeline
+```mermaid
+graph TD
+    classDef git fill:#f6f8fa,stroke:#d0d7de,stroke-width:2px;
+    classDef action fill:#eff6ff,stroke:#1f883d,stroke-width:2px;
+    classDef registry fill:#fff5f5,stroke:#ea4335,stroke-width:2px;
+
+    Commit[Git Push / PR to main]:::git --> Trigger[Kích hoạt GitHub Actions Workflow]:::action
+    
+    subgraph CI [Tác vụ kiểm thử & xây dựng song song]
+        Trigger --> Frontend[Build Frontend & Test]:::action
+        Trigger --> Backend[Lint Backend & Ruff check]:::action
+        Frontend -->|Thành công| DockerBuild[Build Docker Images]:::action
+        Backend -->|Thành công| DockerBuild
+    end
+    
+    subgraph CD [Tác vụ phân phối]
+        DockerBuild --> PushHub[Push Docker Images lên Docker Hub]:::registry
+        PushHub -->|Tag latest| Hub[(hoangminh90/vn-plateai-*)]:::registry
+    end
+```
 
 Xem kết quả tại: `https://github.com/dom587316/BTL_AI_GROUP_5/actions`
 
