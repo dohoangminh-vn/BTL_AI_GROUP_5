@@ -123,152 +123,79 @@ graph TD
     style MonitorLayer fill:#f9fafb,stroke:#e5e7eb,stroke-dasharray: 5 5
 ```
 
-## Các dịch vụ
+## Các dịch vụ và Công cụ hệ thống
 
-| Dịch vụ | Mục đích | URL |
-| --- | --- | --- |
-| Nginx | Reverse proxy / cân bằng tải | http://localhost |
-| Frontend | Giao diện người dùng và quản trị | http://localhost |
-| Backend | API FastAPI | http://localhost:8000/docs |
-| PostgreSQL | Cơ sở dữ liệu chủ xe và lịch sử | localhost:5432 |
-| MinIO | Lưu trữ ảnh | http://localhost:9001 |
-| Redis | Hàng đợi xử lý nhận diện | localhost:6379 |
-| Qdrant | Vector DB tìm kiếm biển số tương tự | http://localhost:6333/dashboard |
-| Prometheus | Thu thập metrics | http://localhost:9090 |
-| Grafana | Dashboard giám sát | http://localhost:3000 |
+Hệ thống được đóng gói hoàn toàn bằng Docker với 9 dịch vụ liên kết chặt chẽ:
 
-## Giao diện
+1. **Nginx (Reverse Proxy & Load Balancer)**:
+   - **Cổng kết nối**: Cổng `80` (HTTP).
+   - **Nhiệm vụ**: Nhận toàn bộ yêu cầu từ client, phân phối router tĩnh cho React Frontend, định tuyến `/api/*` tới FastAPI Backend, proxy trực tiếp các yêu cầu tải ảnh từ `/minio/*` mà không lộ thông tin bảo mật của S3 bucket.
+   - **Cấu hình**: `nginx/nginx.conf`.
 
-### Nhận diện từ ảnh tải lên
-![Upload ảnh](docs/screenshots/z7833195425622_ca3e740db8f4fc5cbd4b6be276a7fb1a.jpg)
-*Chọn ảnh xe và nhận kết quả biển số ngay lập tức*
+2. **React Frontend (Giao diện người dùng & Quản trị)**:
+   - **Công nghệ**: React, Vite, Tailwind CSS, Lucide Icons.
+   - **Nhiệm vụ**: Cung cấp giao diện Glassmorphism hiện đại, hỗ trợ tải ảnh đơn, chụp webcam trực tiếp, nhận dạng hàng loạt (batch), giám sát trực tuyến qua WebSocket, và trang admin (CRUD chủ xe, bộ lọc lịch sử, xuất báo cáo CSV).
 
-![Kết quả nhận diện](docs/screenshots/z7833195484284_4e67fd2d315bee0a2621e15b618fbd68.jpg)
-*Kết quả nhận diện biển số kèm độ tin cậy và tra cứu thông tin chủ xe*
+3. **FastAPI Backend (API Core)**:
+   - **Công nghệ**: Python 3.10, FastAPI, Uvicorn, PyTorch.
+   - **Nhiệm vụ**: Cung cấp API bất đồng bộ (Async API), quản lý các luồng nghiệp vụ chính, tải mô hình YOLOv5, đẩy các tác vụ nặng (như chạy OCR) vào hàng đợi Redis Queue, và xuất dữ liệu Prometheus metrics tại endpoint `/metrics`.
+   - **Tài liệu tự động**: Swagger UI tại `http://localhost/docs`.
 
-### Camera trực tiếp
-![Camera trực tiếp](docs/screenshots/z7833195252992_bd4a7663aa6032015fd8d1f42267c5ce.jpg)
-*Nhận diện qua camera trực tiếp, hỗ trợ chế độ tự động quét mỗi 2 giây*
+4. **PostgreSQL (Cơ sở dữ liệu quan hệ)**:
+   - **Công nghệ**: PostgreSQL 15-alpine.
+   - **Nhiệm vụ**: Lưu trữ thông tin chủ xe (họ tên, biển số, SĐT, loại xe) và lịch sử nhận diện phương tiện (thời gian ra vào, độ tin cậy, đường dẫn lưu ảnh bằng chứng).
+   - **Cấu hình khởi tạo**: `database/init.sql`.
 
-### Nhận diện hàng loạt
-![Chọn ảnh hàng loạt](docs/screenshots/z7833195309966_7feeb5eab6a246c0b827ead589c2f68b.jpg)
-*Chọn nhiều ảnh cùng lúc (tối đa 20 ảnh)*
+5. **MinIO (Object Storage tương thích S3)**:
+   - **Cổng kết nối**: API `9000`, Console `9001`.
+   - **Nhiệm vụ**: Lưu trữ ảnh gốc của phương tiện, ảnh khoanh vùng biển số (annotated image), và ảnh cắt riêng phần biển số (cropped image) phục vụ hậu kiểm.
 
-![Kết quả hàng loạt](docs/screenshots/z7833195368544_4d2505550ff7eaa5b0fe0feaff547815.jpg)
-*Bảng kết quả xử lý song song với thanh tiến độ realtime*
+6. **Redis (Message Queue & Pub/Sub)**:
+   - **Nhiệm vụ**: Làm Broker trung gian cho hàng đợi tác vụ nền (Redis Queue). Đồng thời thực hiện cơ chế Pub/Sub truyền thông điệp kết quả nhận diện thời gian thực tới các WebSocket clients.
 
-### Bảng quản trị — Quản lý chủ xe
-![Quản lý chủ xe](docs/screenshots/z7833195252993_2871acb8207faf36dd6235cb3ab0b6af.jpg)
-*Danh sách chủ xe đã đăng ký, tìm kiếm và thao tác CRUD*
+7. **RQ Worker (Background Worker)**:
+   - **Công nghệ**: RQ (Redis Queue).
+   - **Nhiệm vụ**: Lắng nghe hàng đợi Redis, tự động tải mô hình YOLOv5 LP_ocr, thực hiện xử lý ảnh (deskew góc xoay, cắt ký tự) và chạy nhận dạng OCR trong nền để không gây tắc nghẽn giao thức API chính.
 
-![Thêm chủ xe](docs/screenshots/z7833195252938_216f936233e0b619d752ae5a0db1b609.jpg)
-*Form thêm chủ xe mới với cảnh báo kiểm tra địa chỉ*
+8. **Qdrant (Vector Database)**:
+   - **Nhiệm vụ**: Lưu trữ và tìm kiếm vector đặc trưng biển số xe. Hỗ trợ tìm kiếm mờ (Fuzzy Search) theo khoảng cách Edit Distance của chuỗi ký tự được vector hóa để gợi ý biển số đã đăng ký gần đúng nhất khi OCR bị nhận diện sai lệch.
 
-### Bảng quản trị — Lịch sử nhận diện
-![Lịch sử](docs/screenshots/z7833195252988_e2ceb8e076f14e9b85f42bc24833cafa.jpg)
-*Lịch sử nhận diện với thống kê trạng thái, biểu đồ theo ngày và xuất CSV*
-
-### Giám sát — Grafana
-![Grafana](docs/screenshots/z7833195425562_00623c4876374a2c127324e311fcfe67.jpg)
-*Dashboard Grafana theo dõi hệ thống tại http://localhost:3000*
+9. **Prometheus & Grafana (Giám sát hệ thống & Nghiệp vụ)**:
+   - **Nhiệm vụ**: Thu thập metrics hệ thống (độ sâu hàng đợi Redis, tốc độ xử lý API, độ trễ p50/p95, độ tin cậy mô hình) và vẽ biểu đồ trực quan giúp tối ưu hạ tầng.
 
 ---
 
-## Khởi động nhanh
+## Chi tiết các tính năng chính
 
-Yêu cầu:
+### 1. Tối ưu hóa xử lý luồng Video trực tiếp (Stream Optimization)
+Nhằm giải quyết vấn đề nghẽn hàng đợi xử lý của Worker khi camera liên tục gửi hàng chục frame hình trong 1 giây, hệ thống đã triển khai thuật toán **FrameTracker** tại backend:
+- **Đánh giá IoU (Intersection over Union)**: So khớp vùng bounding box chứa biển số giữa các frame liền kề để xác định xem phương tiện có đang đứng yên hoặc di chuyển chậm trong khung hình hay không.
+- **Tính toán Centroid Distance**: Đo khoảng cách trọng tâm giữa các biển số trong không gian 2D của ảnh. Nếu khoảng cách < 150px và thời gian sai lệch < 3 giây, hệ thống sẽ gộp chung vào 1 phiên theo dõi duy nhất (`track_id`).
+- **Giới hạn kích hoạt**: Chỉ kích hoạt tác vụ chạy OCR và ghi nhận vào cơ sở dữ liệu khi xe di chuyển ra khỏi vùng theo dõi hoặc kết thúc phiên theo dõi, giảm tải 90% số lượng công việc dư thừa cho CPU/GPU.
 
-- Docker Desktop 4.x trở lên
-- Git
+### 2. Xử lý nhận diện bất đồng bộ (Async Queue Processing)
+Với các ảnh có kích thước lớn hoặc nhiều xe, tác vụ xử lý có thể mất từ 1-2 giây. Để giữ giao diện người dùng mượt mà:
+- Khi người dùng gửi yêu cầu, API `/api/detect/async` sẽ sinh ngay một `job_id` ngẫu nhiên và đẩy tác vụ xử lý vào Redis Queue rồi trả về trạng thái `queued` lập tức cho client.
+- Frontend nhận được `job_id` sẽ chạy polling ngầm để kiểm tra trạng thái job (`queued` $\rightarrow$ `processing` $\rightarrow$ `done` hoặc `failed`).
+- Worker chạy độc lập ở tiến trình riêng sẽ xử lý tác vụ, cập nhật kết quả vào database và đổi trạng thái của job thành `done`.
 
-Chạy:
+### 3. Gợi ý biển số gần đúng (Fuzzy Match / Vector Search)
+Mô hình OCR đôi khi có thể đọc sai các ký tự tương đồng (ví dụ: `8` thành `B`, `0` thành `D`, `5` thành `S`). Hệ thống giải quyết bằng Vector Database Qdrant:
+- Khi thêm một chủ xe mới vào PostgreSQL, biển số xe sẽ được tách thành các vector ký tự N-gram tần số hoặc mã hóa biểu diễn chuỗi ký tự rồi lưu vào Qdrant.
+- Khi nhận diện ra một biển số không khớp chính xác trong DB, backend sẽ truy vấn Qdrant để lấy ra 3 chủ xe có biển số gần giống nhất (đi kèm tỷ lệ % tương đồng và số ký tự sai khác).
+- Tính năng này đặc biệt hữu dụng đối với các chốt bảo vệ để họ có thể chọn nhanh chủ xe thực tế mà không cần nhập thủ công lại.
 
-```bash
-git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
-cd BTL_AI_GROUP_5
-copy .env.example .env
-docker compose up -d --build
-```
+### 4. Nhận diện hàng loạt (Batch Processing)
+- Cho phép người dùng chọn tối đa 20 ảnh cùng một lúc.
+- Các yêu cầu được gửi song song dưới dạng các job bất đồng bộ vào hàng đợi Redis.
+- Giao diện cung cấp thanh tiến trình (progress bar) trực quan theo thời gian thực kèm bảng hiển thị chi tiết kết quả xử lý của từng file ảnh (độ tin cậy, trạng thái chủ xe, biển số nhận diện) ngay khi có kết quả.
 
-Sau đó truy cập:
-
-- Giao diện chính: http://localhost
-- Giám sát real-time: http://localhost/live
-- Trang quản trị: http://localhost/admin
-- Tài liệu API: http://localhost/docs (hoặc http://localhost:8000/docs)
-- Grafana: http://localhost:3000
-- MinIO Console: http://localhost:9001
-
-Nếu Nginx trả về `502` ngay sau khi build lại backend/frontend, khởi động lại một lần:
-
-```bash
-docker compose restart nginx
-```
-
-## Tính năng chính
-
-### Giao diện người dùng
-
-- Tải ảnh lên hoặc chụp từ camera trực tiếp.
-- Gửi yêu cầu nhận diện qua `/api/detect/async`.
-- Hiển thị trạng thái job (đang xếp hàng / đang xử lý / hoàn thành) từ Redis/RQ.
-- Hiển thị biển số nhận diện, độ tin cậy, trạng thái chủ xe và thông tin chi tiết.
-- Hiển thị gợi ý biển số gần đúng từ Qdrant khi OCR không khớp chính xác.
-- **Nhận diện hàng loạt** — chọn nhiều ảnh cùng lúc, xử lý song song, xem bảng kết quả với trạng thái từng file theo thời gian thực.
-- **Hiển thị nhiều biển số** — khi ảnh có nhiều xe, hiển thị biển số chính trước rồi liệt kê các biển số phụ kèm độ tin cậy.
-
-### Giao diện quản trị
-
-- Xem lịch sử nhận diện kèm thống kê tổng hợp (tổng số, đã đăng ký/người lạ/không đọc được, biểu đồ theo ngày).
-- Lọc lịch sử theo biển số, trạng thái, độ tin cậy.
-- Xem ảnh xe đã lưu từ MinIO.
-- Xuất lịch sử nhận diện ra file CSV (tương thích Excel với BOM).
-- Thêm, sửa, xóa thông tin chủ xe.
-- Cảnh báo kiểm tra địa chỉ — thông báo nếu tỉnh/thành phố nhập vào không khớp với danh sách 63 tỉnh thành Việt Nam (không chặn, chỉ mang tính thông báo).
-- Tìm kiếm chủ xe theo tên, biển số, số điện thoại, địa chỉ hoặc loại xe.
-
-### API Backend
-
-Các endpoint quan trọng:
-
-- `POST /api/detect` — nhận diện đồng bộ.
-- `POST /api/detect/async` — đưa yêu cầu nhận diện vào hàng đợi.
-- `GET /api/detect/status/{job_id}` — kiểm tra trạng thái job.
-- `GET /api/owners` — danh sách chủ xe.
-- `POST /api/owners` — thêm chủ xe.
-- `PUT /api/owners/{owner_id}` — cập nhật chủ xe.
-- `DELETE /api/owners/{owner_id}` — xóa chủ xe.
-- `GET /api/history` — lịch sử nhận diện gần đây.
-- `GET /metrics` — metrics Prometheus.
-
-## Tìm kiếm vector
-
-Mỗi biển số đã đăng ký được chuẩn hóa và chuyển thành vector. Vector được lưu vào Qdrant kèm thông tin chủ xe. Khi OCR đọc một biển số không tồn tại chính xác trong PostgreSQL, backend tìm kiếm Qdrant để gợi ý các biển số tương tự.
-
-Ví dụ:
-
-```text
-OCR đọc được : 51A-123.46
-Tìm trong DB : không thấy
-Qdrant gợi ý : 51A-123.45, sai khác 1 ký tự
-```
-
-## Giám sát
-
-Prometheus thu thập metrics từ `/metrics`. Grafana được cấu hình sẵn với dashboard `Plate Recognition Monitoring`, bao gồm:
-
-- Lưu lượng nhận diện theo chế độ/kết quả.
-- Độ trễ nhận diện p50/p95.
-- Độ sâu hàng đợi Redis.
-- Độ tin cậy trung bình theo trạng thái chủ xe.
-- Tốc độ yêu cầu API backend.
-
-Các metrics nghiệp vụ:
-
-- `license_plate_detection_jobs_total`
-- `license_plate_detection_latency_seconds`
-- `license_plate_detection_confidence`
-- `license_plate_detection_queue_depth`
+### 5. Giám sát toàn diện (Monitoring Dashboards)
+Prometheus định kỳ cào dữ liệu từ FastAPI `/metrics` các chỉ số:
+- `license_plate_detection_jobs_total`: Tổng số yêu cầu nhận diện (phân loại theo kết quả: thành công/lỗi).
+- `license_plate_detection_latency_seconds`: Thống kê độ trễ xử lý (phân phối Histogram p50, p90, p95).
+- `license_plate_detection_confidence`: Độ tin cậy trung bình của mô hình trên các ca nhận diện thành công.
+- `license_plate_detection_queue_depth`: Độ sâu hiện tại của hàng đợi Redis (giúp phát hiện quá tải worker).
 
 ## Hướng dẫn demo
 
