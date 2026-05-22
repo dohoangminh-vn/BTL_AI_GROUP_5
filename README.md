@@ -318,11 +318,60 @@ Nhằm giải quyết vấn đề nghẽn hàng đợi xử lý của Worker khi
 - **Tính toán Centroid Distance**: Đo khoảng cách trọng tâm giữa các biển số trong không gian 2D của ảnh. Nếu khoảng cách < 150px và thời gian sai lệch < 3 giây, hệ thống sẽ gộp chung vào 1 phiên theo dõi duy nhất (`track_id`).
 - **Giới hạn kích hoạt**: Chỉ kích hoạt tác vụ chạy OCR và ghi nhận vào cơ sở dữ liệu khi xe di chuyển ra khỏi vùng theo dõi hoặc kết thúc phiên theo dõi, giảm tải 90% số lượng công việc dư thừa cho CPU/GPU.
 
+#### Sơ đồ luồng xử lý Video Stream
+```mermaid
+graph TD
+    classDef step fill:#f0fdf4,stroke:#16a34a,stroke-width:2px;
+    classDef decision fill:#fffbeb,stroke:#d97706,stroke-width:2px;
+    
+    Frame[Nhận Frame từ Video Stream]:::step --> Detect[LP_detector phát hiện biển số & vẽ Overlay]:::step
+    Detect --> Match{So khớp với danh sách plates đang tracking?}:::decision
+    Match -->|IoU > 0.1 OR Khoảng cách tâm < 150px| Update[Cập nhật tọa độ BBox & Reset Timer của track_id]:::step
+    Match -->|Không khớp| New[Tạo track_id mới & Bắt đầu tính thời gian]:::step
+    Update --> CheckActive{Số frame của track_id >= 3?}:::decision
+    New --> CheckActive
+    CheckActive -->|Chưa đủ| Skip[Chỉ vẽ Overlay, bỏ qua OCR để giảm trễ]:::step
+    CheckActive -->|Đã đủ & Chưa gửi job| QueueJob[Gửi cropped image về Redis Queue để chạy OCR nền]:::step
+```
+
 ### 2. Xử lý nhận diện bất đồng bộ (Async Queue Processing)
 Với các ảnh có kích thước lớn hoặc nhiều xe, tác vụ xử lý có thể mất từ 1-2 giây. Để giữ giao diện người dùng mượt mà:
 - Khi người dùng gửi yêu cầu, API `/api/detect/async` sẽ sinh ngay một `job_id` ngẫu nhiên và đẩy tác vụ xử lý vào Redis Queue rồi trả về trạng thái `queued` lập tức cho client.
 - Frontend nhận được `job_id` sẽ chạy polling ngầm để kiểm tra trạng thái job (`queued` $\rightarrow$ `processing` $\rightarrow$ `done` hoặc `failed`).
 - Worker chạy độc lập ở tiến trình riêng sẽ xử lý tác vụ, cập nhật kết quả vào database và đổi trạng thái của job thành `done`.
+
+#### Sơ đồ tuần tự xử lý hàng đợi bất đồng bộ
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Trình duyệt (Frontend)
+    participant API as FastAPI Backend
+    participant Redis as Redis (Queue)
+    participant Worker as RQ Worker
+    participant DB as PostgreSQL / MinIO
+
+    Client->>API: POST /api/detect/async (Gửi file ảnh)
+    Note over API: Đọc file, upload ảnh gốc lên MinIO
+    API->>Redis: Đẩy tác vụ OCR vào queue (với image_url)
+    Redis-->>API: Phản hồi tác vụ đã nhận
+    API-->>Client: Trả về 202 Accepted { job_id: "xxx", status: "queued" }
+    
+    loop Polling trạng thái (mỗi 300ms)
+        Client->>API: GET /api/detect/status/xxx
+        API->>Redis: Kiểm tra trạng thái của job xxx
+        Redis-->>API: Trả về trạng thái (queued / processing)
+        API-->>Client: Trả về trạng thái hiện tại
+    end
+
+    Note over Worker: Lấy tác vụ từ hàng đợi
+    Worker->>DB: Chạy YOLOv5 LP_ocr, lưu kết quả vào DB & ảnh crop lên MinIO
+    Note over Worker: Đánh dấu job hoàn thành (done)
+    
+    Client->>API: GET /api/detect/status/xxx
+    API->>Redis: Kiểm tra trạng thái của job xxx
+    Redis-->>API: Trả về status: "done" kèm kết quả
+    API-->>Client: Trả về kết quả nhận diện biển số & chủ xe
+```
 
 ### 3. Gợi ý biển số gần đúng (Fuzzy Match / Vector Search)
 Mô hình OCR đôi khi có thể đọc sai các ký tự tương đồng (ví dụ: `8` thành `B`, `0` thành `D`, `5` thành `S`). Hệ thống giải quyết bằng Vector Database Qdrant:
@@ -330,10 +379,52 @@ Mô hình OCR đôi khi có thể đọc sai các ký tự tương đồng (ví 
 - Khi nhận diện ra một biển số không khớp chính xác trong DB, backend sẽ truy vấn Qdrant để lấy ra 3 chủ xe có biển số gần giống nhất (đi kèm tỷ lệ % tương đồng và số ký tự sai khác).
 - Tính năng này đặc biệt hữu dụng đối với các chốt bảo vệ để họ có thể chọn nhanh chủ xe thực tế mà không cần nhập thủ công lại.
 
+#### Sơ đồ luồng gợi ý mờ biển số qua Vector DB
+```mermaid
+graph TD
+    classDef start fill:#f3f4f6,stroke:#9ca3af,stroke-width:2px;
+    classDef decision fill:#fffbeb,stroke:#d97706,stroke-width:2px;
+    classDef step fill:#eff6ff,stroke:#3b82f6,stroke-width:2px;
+
+    OCR[OCR nhận diện biển số: ví dụ '51A-123.46']:::start --> DB{Tìm kiếm chính xác trong PostgreSQL?}:::decision
+    DB -->|Tìm thấy| Known[Hiển thị: Chủ xe đã đăng ký]:::step
+    DB -->|Không tìm thấy| Vectorize[Mã hóa chuỗi biển số thành Vector đặc trưng]:::step
+    Vectorize --> Qdrant[Truy vấn Vector tương tự trong Qdrant DB]:::step
+    Qdrant --> Suggestions[Lấy ra top 3 biển số có độ tương đồng cao nhất]:::step
+    Suggestions --> Display[Hiển thị danh sách gợi ý mờ kèm tỷ lệ % và số ký tự lệch]:::step
+```
+
 ### 4. Nhận diện hàng loạt (Batch Processing)
 - Cho phép người dùng chọn tối đa 20 ảnh cùng một lúc.
 - Các yêu cầu được gửi song song dưới dạng các job bất đồng bộ vào hàng đợi Redis.
 - Giao diện cung cấp thanh tiến trình (progress bar) trực quan theo thời gian thực kèm bảng hiển thị chi tiết kết quả xử lý của từng file ảnh (độ tin cậy, trạng thái chủ xe, biển số nhận diện) ngay khi có kết quả.
+
+#### Sơ đồ luồng xử lý hàng loạt song song
+```mermaid
+graph TD
+    classDef client fill:#eff6ff,stroke:#3b82f6,stroke-width:2px;
+    classDef queue fill:#fffbeb,stroke:#d97706,stroke-width:2px;
+    classDef worker fill:#f5f3ff,stroke:#8b5cf6,stroke-width:2px;
+
+    Client[Frontend: Chọn tối đa 20 ảnh]:::client --> Split[Chia nhỏ & Gửi song song API POST /api/detect/async]:::client
+    Split --> Job1[Job 1]
+    Split --> Job2[Job 2]
+    Split --> JobN[Job N]
+    
+    subgraph Queue [Hàng đợi Redis]
+        Job1 & Job2 & JobN --> RedisQ[Hàng đợi tác vụ]:::queue
+    end
+    
+    RedisQ --> W1[Worker Thread 1]:::worker
+    RedisQ --> W2[Worker Thread 2]:::worker
+    
+    W1 & W2 --> Done[Worker cập nhật status: done]:::worker
+    
+    loop Polling độc lập từng file
+        Client -.->|Theo dõi tiến độ| Done
+    end
+    Done --> Render[Cập nhật bảng kết quả và thanh tiến độ tổng thể]:::client
+```
 
 ## Hướng dẫn demo
 
