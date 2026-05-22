@@ -102,7 +102,7 @@ def process_stream_detection_job(
             if lp == "unknown":
                 for cc in range(2):
                     for ct in range(2):
-                        lp = read_plate(_ocr_model, deskew(crop_img, cc, ct))
+                        lp = read_plate(lp_detector._ocr_model, deskew(crop_img, cc, ct))
                         if lp != "unknown":
                             break
                     if lp != "unknown":
