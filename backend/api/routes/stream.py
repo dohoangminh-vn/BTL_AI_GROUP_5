@@ -165,16 +165,40 @@ def _ipcam_worker(url: str, stop_event: threading.Event):
             cap = cv2.VideoCapture(url)
             continue
 
-        # Encode frame as JPEG
+        # Process frame
+        # Encode raw frame as JPEG for processing
         _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
         frame_bytes = buf.tobytes()
+        result = _process_single_frame(frame_bytes)
+
+        # Draw bounding boxes on frame for frontend preview if detections exist
+        preview_frame = frame.copy()
+        for d in result.get("detections", []):
+            if d.get("bbox"):
+                x, y, w, h = d["bbox"]
+                img_w, img_h = d["image_size"]
+                orig_h, orig_w = frame.shape[:2]
+                scale_x = orig_w / img_w
+                scale_y = orig_h / img_h
+                bx, by, bw, bh = int(x * scale_x), int(y * scale_y), int(w * scale_x), int(h * scale_y)
+                
+                triggered = result.get("triggered", False)
+                color = (11, 158, 245) if triggered else (212, 182, 0) # Orange (#f59e0b) or Cyan (#06b6d4) in BGR
+                cv2.rectangle(preview_frame, (bx, by), (bx + bw, by + bh), color, 3)
+                
+                # Draw text background
+                label = f"LPR {d['confidence']*100:.0f}%"
+                (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                cv2.rectangle(preview_frame, (bx, by - th - 10), (bx + tw + 10, by), color, -1)
+                cv2.putText(preview_frame, label, (bx + 5, by - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+
+        # Encode annotated frame as JPEG for preview
+        _, preview_buf = cv2.imencode(".jpg", preview_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        preview_bytes = preview_buf.tobytes()
 
         # Store latest frame for frontend preview
         with _ipcam_lock:
-            _ipcam_latest_frame = frame_bytes
-
-        # Process frame
-        result = _process_single_frame(frame_bytes)
+            _ipcam_latest_frame = preview_bytes
 
         # If triggered, the job is already enqueued in _process_single_frame
         if result.get("triggered"):
