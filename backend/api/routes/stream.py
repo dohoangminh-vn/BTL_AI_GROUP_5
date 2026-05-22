@@ -155,8 +155,6 @@ def _ipcam_worker(url: str, stop_event: threading.Event):
     fps_target = float(os.getenv("STREAM_FPS", "5"))
     frame_interval = 1.0 / fps_target
 
-    redis_conn = _get_redis()
-
     while not stop_event.is_set():
         t0 = time.time()
         ret, frame = cap.read()
