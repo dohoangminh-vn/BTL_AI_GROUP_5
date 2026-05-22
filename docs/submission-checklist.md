@@ -31,8 +31,8 @@ Create Docker Hub access token and add these GitHub repository secrets:
 
 The workflow `.github/workflows/docker-ci.yml` builds and pushes:
 
-- `DOCKERHUB_USERNAME/vn-plateai-backend:latest`
-- `DOCKERHUB_USERNAME/vn-plateai-frontend:latest`
+- `DOCKERHUB_USERNAME/license_plate_group5:backend`
+- `DOCKERHUB_USERNAME/license_plate_group5:frontend`
 
 To run from pushed images, set:
 

@@ -69,6 +69,7 @@ services:
     restart: unless-stopped
 
   backend:
+    image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:backend
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -102,6 +103,7 @@ services:
     restart: unless-stopped
 
   worker:
+    image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:backend
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -131,6 +133,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:frontend
     build: ./frontend
     container_name: btl_frontend
     networks:

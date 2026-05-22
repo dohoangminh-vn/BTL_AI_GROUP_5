@@ -78,8 +78,8 @@ jobs:
           file: backend/Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/vn-plateai-backend:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/vn-plateai-backend:${{ steps.meta.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/license_plate_group5:backend
+            ${{ secrets.DOCKERHUB_USERNAME }}/license_plate_group5:backend-${{ steps.meta.outputs.tag }}
 
       - name: Build and push frontend
         uses: docker/build-push-action@v6
@@ -87,5 +87,5 @@ jobs:
           context: ./frontend
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/vn-plateai-frontend:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/vn-plateai-frontend:${{ steps.meta.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/license_plate_group5:frontend
+            ${{ secrets.DOCKERHUB_USERNAME }}/license_plate_group5:frontend-${{ steps.meta.outputs.tag }}
