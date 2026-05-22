@@ -533,7 +533,7 @@ GitHub Actions tự động chạy mỗi khi push lên nhánh `main` hoặc `mas
 
 - **Build Frontend** — `npm ci` + `npm run build` + build Docker image
 - **Lint Backend** — kiểm tra cú pháp Python + ruff linter
-- **Docker Hub** — build và push image `vn-plateai-backend` + `vn-plateai-frontend` lên Docker Hub
+- **Docker Hub** — build và push image [hoangminh90/license_plate_group5](https://hub.docker.com/r/hoangminh90/license_plate_group5) (gồm các tags `backend` và `frontend`) lên Docker Hub
 
 #### Sơ đồ luồng CI/CD Pipeline
 ```mermaid
@@ -553,7 +553,7 @@ graph TD
     
     subgraph CD [Tác vụ phân phối]
         DockerBuild --> PushHub[Push Docker Images lên Docker Hub]:::registry
-        PushHub -->|Tag latest| Hub[(hoangminh90/vn-plateai-*)]:::registry
+        PushHub -->|Tag latest| Hub[(hoangminh90/license_plate_group5:*)]:::registry
     end
 ```
 
