@@ -210,6 +210,18 @@ docker compose down
 docker compose down -v
 ```
 
+## Sao lưu dữ liệu (Backup)
+
+Hệ thống cung cấp sẵn kịch bản sao lưu tự động cho cả 3 lớp lưu trữ (PostgreSQL, MinIO và Qdrant):
+
+```bash
+# Cấp quyền thực thi và chạy file backup.sh
+chmod +x backup.sh
+./backup.sh
+```
+
+Bản sao lưu sẽ được lưu tại thư mục `./backups/` dưới dạng file nén có gắn timestamp và tự động dọn dẹp các bản sao lưu cũ hơn 7 ngày.
+
 ## Biến môi trường
 
 Sao chép `.env.example` thành `.env` và chỉnh sửa nếu cần. Không commit mật khẩu thật, API key hoặc token vào git.
