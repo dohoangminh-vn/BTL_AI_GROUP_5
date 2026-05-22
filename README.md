@@ -297,11 +297,11 @@ Qdrant gợi ý : 51A-123.45, sai khác 1 ký tự
 ```mermaid
 graph LR
     subgraph PostgreSQL [Cơ sở dữ liệu quan hệ]
-        ID1[(ID: 1, Biển số: 30A-123.45)]
+        ID1[("ID: 1, Biển số: 30A-123.45")]
     end
     subgraph Qdrant [Vector DB]
-        V1[Vector: [0.12, 0.45, ..., 0.89]]
-        Payload[Payload: Owner ID, Plate]
+        V1["Vector: [0.12, 0.45, ..., 0.89]"]
+        Payload["Payload: Owner ID, Plate"]
     end
     PostgreSQL ==>|Đồng bộ tự động khi CRUD chủ xe| Qdrant
 ```
