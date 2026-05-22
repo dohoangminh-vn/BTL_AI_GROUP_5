@@ -2,44 +2,125 @@
 
 Hệ thống nhận diện biển số xe Việt Nam và tra cứu thông tin chủ xe. Dự án được đóng gói bằng Docker Compose để có thể khởi động toàn bộ hệ thống chỉ bằng một lệnh.
 
-## Trường hợp sử dụng
+## Trường hợp sử dụng (Use Cases)
 
-Hệ thống hỗ trợ kiểm soát xe ra vào tại cổng chung cư, công ty hoặc bãi xe:
+Hệ thống hỗ trợ kiểm soát xe ra vào tại cổng chung cư, công ty hoặc bãi xe thông minh với các tác nhân (Actors):
+1. **Nhân viên trực cổng (User)**:
+   - Tải ảnh chụp xe hoặc sử dụng camera trực tiếp để quét nhận diện biển số xe ra vào.
+   - Nhận kết quả trạng thái biển số (Đã đăng ký / Người lạ) kèm thông tin chi tiết chủ xe.
+   - Sử dụng tính năng **Nhận diện hàng loạt** để import nhanh danh sách phương tiện hoặc **Giám sát thời gian thực (Live Monitor)** tự động.
+   - Xem các **gợi ý mờ thông minh (Fuzzy matching)** từ Vector DB khi ảnh mờ/OCR nhận diện sai lệch nhẹ.
+2. **Quản trị viên (Admin)**:
+   - Quản lý cơ sở dữ liệu phương tiện và thông tin chủ xe (CRUD).
+   - Truy vấn, lọc tìm kiếm lịch sử các phương tiện đã ra vào cổng kèm biểu đồ trực quan.
+   - Xuất dữ liệu báo cáo ra file Excel/CSV.
+   - Theo dõi hiệu năng hệ thống (latency, độ tin cậy, hàng đợi...) trên Grafana.
 
-- Nhân viên trực cổng tải ảnh hoặc dùng camera để nhận diện biển số.
-- Backend chạy YOLOv5 để phát hiện vùng biển số và OCR ký tự.
-- Hệ thống tra cứu PostgreSQL để xác định chủ xe đã đăng ký hay người lạ.
-- Ảnh bằng chứng được lưu vào MinIO.
-- Redis/RQ xử lý nhận diện nền để giao diện không bị treo khi nhiều yêu cầu.
-- Qdrant gợi ý biển số gần đúng khi OCR đọc sai nhẹ.
-- Prometheus/Grafana theo dõi lượng yêu cầu, độ trễ, độ tin cậy và độ sâu hàng đợi.
+### Sơ đồ Use Case tổng quan
 
-## Kiến trúc hệ thống
+```mermaid
+graph LR
+    classDef actor fill:#f97316,stroke:#ea580c,stroke-width:2px,color:#fff;
+    classDef usecase fill:#06b6d4,stroke:#0891b2,stroke-width:2px,color:#fff;
 
-```text
-Trình duyệt
-  |
-  v
-Nginx :80
-  |-- /              -> React Frontend (Nhận diện ảnh/camera/batch)
-  |-- /live          -> React Frontend (Giám sát real-time)
-  |-- /admin         -> React Frontend (Quản trị)
-  |-- /api/*         -> FastAPI Backend
-  |-- /api/ws/*      -> WebSocket (kết quả real-time)
-  |-- /metrics       -> Metrics backend
-  |-- /minio/*       -> Proxy ảnh MinIO
+    Guard["Bảo vệ / Nhân viên trực cổng"]:::actor
+    Admin["Quản trị viên"]:::actor
 
-FastAPI Backend
-  |-- YOLOv5 LP_detector (phát hiện vùng biển số)
-  |-- YOLOv5 LP_ocr      (nhận dạng ký tự biển số)
-  |-- PostgreSQL: chủ xe, lịch sử nhận diện
-  |-- MinIO: lưu ảnh xe gốc, annotated, crop
-  |-- Redis/RQ: hàng đợi nhận diện bất đồng bộ + Pub/Sub
-  |-- Qdrant: tìm kiếm chủ xe theo vector biển số
+    subgraph UserFunctions [Giao diện Người dùng]
+        UC_Upload["Upload ảnh xe"]:::usecase
+        UC_Camera["Nhận diện qua Camera"]:::usecase
+        UC_Batch["Nhận diện hàng loạt"]:::usecase
+        UC_Live["Giám sát Stream Real-time"]:::usecase
+        UC_ViewDetail["Xem chi tiết & gợi ý mờ"]:::usecase
+    end
 
-RQ Worker: xử lý detect/OCR nền → lưu DB → publish Redis
-Prometheus -> thu thập metrics từ backend
-Grafana    -> dashboard giám sát được cấu hình sẵn
+    subgraph AdminFunctions [Giao diện Quản trị]
+        UC_CRUD["CRUD thông tin chủ xe"]:::usecase
+        UC_Filter["Bộ lọc lịch sử ra vào"]:::usecase
+        UC_Export["Xuất báo cáo CSV/Excel"]:::usecase
+        UC_Monitor["Giám sát chỉ số Grafana"]:::usecase
+    end
+
+    Guard --> UC_Upload
+    Guard --> UC_Camera
+    Guard --> UC_Batch
+    Guard --> UC_Live
+    UC_Upload -.-> UC_ViewDetail
+    UC_Camera -.-> UC_ViewDetail
+    UC_Batch -.-> UC_ViewDetail
+
+    Admin --> UC_CRUD
+    Admin --> UC_Filter
+    Admin --> UC_Export
+    Admin --> UC_Monitor
+```
+
+## Kiến trúc hệ thống phân tầng (Layered Architecture)
+
+Hệ thống được thiết kế theo mô hình phân tầng chuẩn chỉnh giúp cô lập nghiệp vụ, đảm bảo hiệu năng cao và có khả năng phục hồi dữ liệu:
+
+```mermaid
+graph TD
+    classDef client fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff;
+    classDef proxy fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff;
+    classDef app fill:#8b5cf6,stroke:#6d28d9,stroke-width:2px,color:#fff;
+    classDef queue fill:#f59e0b,stroke:#d97706,stroke-width:2px,color:#fff;
+    classDef db fill:#ef4444,stroke:#b91c1c,stroke-width:2px,color:#fff;
+    classDef monitor fill:#6b7280,stroke:#374151,stroke-width:2px,color:#fff;
+
+    subgraph ClientLayer [Tầng Giao diện - Client]
+        UI_User["React: Nhận diện ảnh/camera"]:::client
+        UI_Live["React: Giám sát Real-time"]:::client
+        UI_Admin["React: Quản trị CRUD"]:::client
+    end
+
+    subgraph GatewayLayer [Tầng Cổng kết nối - Gateway]
+        Nginx["Nginx Reverse Proxy (:80)"]:::proxy
+    end
+
+    subgraph AppLayer [Tầng Nghiệp vụ - Application]
+        API["FastAPI Backend (:8000)"]:::app
+        Worker["RQ Worker (Xử lý nền OCR)"]:::app
+    end
+
+    subgraph AsyncLayer [Tầng Hàng đợi & Cache]
+        Redis["Redis Queue & Pub-Sub"]:::queue
+    end
+
+    subgraph StorageLayer [Tầng Lưu trữ - Storage]
+        PG["PostgreSQL (Thông tin SQL DB)"]:::db
+        MinIO["MinIO (Ảnh xe Object Storage)"]:::db
+        Qdrant["Qdrant (Vector Database)"]:::db
+    end
+
+    subgraph MonitorLayer [Tầng Giám sát - Monitoring]
+        Prom["Prometheus Engine"]:::monitor
+        Graf["Grafana Dashboard"]:::monitor
+    end
+
+    %% Connections
+    UI_User & UI_Live & UI_Admin ==>|HTTP / WebSockets| Nginx
+    Nginx -->|/api/*| API
+    Nginx -.->|/minio/*| MinIO
+
+    API -->|Đẩy job nền| Redis
+    Redis -->|Nhận job xử lý| Worker
+
+    API & Worker -->|Đọc/Ghi dữ liệu| PG
+    API & Worker -->|Lưu trữ ảnh chụp| MinIO
+    API & Worker -->|Truy vấn đặc trưng| Qdrant
+
+    API -.->|Metrics| Prom
+    Prom --> Graf
+    Graf -.->|Query dữ liệu| PG
+
+    %% Style Subgraphs
+    style ClientLayer fill:#eff6ff,stroke:#bfdbfe,stroke-dasharray: 5 5
+    style GatewayLayer fill:#ecfdf5,stroke:#a7f3d0,stroke-dasharray: 5 5
+    style AppLayer fill:#f5f3ff,stroke:#ddd6fe,stroke-dasharray: 5 5
+    style AsyncLayer fill:#fffbeb,stroke:#fde68a,stroke-dasharray: 5 5
+    style StorageLayer fill:#fef2f2,stroke:#fecaca,stroke-dasharray: 5 5
+    style MonitorLayer fill:#f9fafb,stroke:#e5e7eb,stroke-dasharray: 5 5
 ```
 
 ## Các dịch vụ
