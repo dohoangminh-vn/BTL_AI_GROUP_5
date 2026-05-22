@@ -95,10 +95,10 @@ def process_stream_detection_job(
         arr = np.frombuffer(crop_bytes, np.uint8)
         crop_img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if crop_img is not None:
-            from .core.lp_detector import _load_models, _ocr_model
+            from .core import lp_detector
 
-            _load_models()
-            lp = read_plate(_ocr_model, crop_img)
+            lp_detector._load_models()
+            lp = read_plate(lp_detector._ocr_model, crop_img)
             if lp == "unknown":
                 for cc in range(2):
                     for ct in range(2):
