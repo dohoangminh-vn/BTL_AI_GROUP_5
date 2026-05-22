@@ -104,11 +104,8 @@ def _process_single_frame(image_bytes: bytes) -> dict:
         _tracker.update(None, 0.0)
         return {"detections": [], "triggered": False}
 
-    # Use a stable tracking key based on bbox region (no OCR needed here)
-    bbox = best["bbox"]
-    tracking_key = f"plate_{bbox[0]//50}_{bbox[1]//50}"
-
-    triggered = _tracker.update(tracking_key, best["confidence"])
+    # Use bbox-based tracking (no OCR needed here)
+    triggered = _tracker.update(best["bbox"], best["confidence"])
 
     if triggered:
         # Enqueue background job: worker will do OCR + MinIO + DB

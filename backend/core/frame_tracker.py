@@ -8,6 +8,7 @@ Sử dụng logic "Exit-based cooldown":
   - Nếu xe đỗ trước camera lâu → không bị trùng lặp.
 """
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ class _PlateState:
     last_seen: float = 0.0
     triggered: bool = False
     exited: bool = False  # đã rời khỏi khung hình sau khi trigger
+    bbox: list[int] | None = None
 
 
 class FrameTracker:
@@ -37,17 +39,18 @@ class FrameTracker:
         self.exit_seconds = exit_seconds
 
         self._plates: dict[str, _PlateState] = {}
+        self._next_id = 0
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
-    def update(self, plate: str | None, confidence: float) -> bool:
+    def update(self, bbox: list[int] | None, confidence: float) -> bool:
         """Cập nhật tracker với kết quả detect mới nhất.
 
         Args:
-            plate: Biển số phát hiện được (None nếu không detect được).
+            bbox: Bounding box của biển số phát hiện được ([x, y, w, h], None nếu không detect được).
             confidence: Độ tin cậy (0-1).
 
         Returns:
@@ -56,15 +59,57 @@ class FrameTracker:
         now = time.time()
 
         with self._lock:
-            # Bước 1: Đánh dấu "exit" cho các biển số không còn xuất hiện
-            self._mark_exits(plate, now)
-
-            if plate is None or confidence < self.confidence_threshold:
+            if bbox is None or confidence < self.confidence_threshold:
+                # Không detect được hoặc độ tự tin thấp → đánh dấu exit cho các track
+                self._mark_exits(None, now)
                 return False
 
-            state = self._plates.setdefault(plate, _PlateState())
-            state.consecutive_count += 1
-            state.last_seen = now
+            # Tìm track khớp nhất với bbox hiện tại
+            best_match_key = None
+            best_iou = 0.0
+            min_dist = float("inf")
+
+            for key, state in self._plates.items():
+                # Bỏ qua các track đã exit hoặc đã quá lâu không cập nhật
+                if state.exited or (now - state.last_seen >= self.exit_seconds):
+                    continue
+                if state.bbox is None:
+                    continue
+
+                iou = self._calculate_iou(bbox, state.bbox)
+                dist = self._calculate_centroid_distance(bbox, state.bbox)
+
+                # Tiêu chí khớp: Ưu tiên IoU trùng lặp > 0.1, 
+                # hoặc nếu không trùng lặp thì khoảng cách tâm < 150 pixel
+                if iou > 0.1:
+                    if iou > best_iou:
+                        best_iou = iou
+                        best_match_key = key
+                elif best_iou == 0.0 and dist < 150:
+                    if dist < min_dist:
+                        min_dist = dist
+                        best_match_key = key
+
+            if best_match_key is not None:
+                state = self._plates[best_match_key]
+                state.bbox = bbox
+                state.consecutive_count += 1
+                state.last_seen = now
+                matching_key = best_match_key
+            else:
+                self._next_id += 1
+                matching_key = f"track_{self._next_id}"
+                state = _PlateState(
+                    bbox=bbox,
+                    consecutive_count=1,
+                    last_seen=now,
+                    triggered=False,
+                    exited=False
+                )
+                self._plates[matching_key] = state
+
+            # Đánh dấu "exit" cho các track khác
+            self._mark_exits(matching_key, now)
 
             # Bước 2: Kiểm tra điều kiện trigger
             if state.triggered and not state.exited:
@@ -111,16 +156,39 @@ class FrameTracker:
         """Xóa toàn bộ tracking state."""
         with self._lock:
             self._plates.clear()
+            self._next_id = 0
 
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
 
-    def _mark_exits(self, current_plate: str | None, now: float):
+    def _calculate_iou(self, boxA: list[int], boxB: list[int]) -> float:
+        """Tính Intersection over Union (IoU) của hai bounding box."""
+        xA = max(boxA[0], boxB[0])
+        yA = max(boxA[1], boxB[1])
+        xB = min(boxA[0] + boxA[2], boxB[0] + boxB[2])
+        yB = min(boxA[1] + boxA[3], boxB[1] + boxB[3])
+
+        interArea = max(0, xB - xA) * max(0, yB - yA)
+        boxAArea = boxA[2] * boxA[3]
+        boxBArea = boxB[2] * boxB[3]
+
+        iou = interArea / float(boxAArea + boxBArea - interArea) if (boxAArea + boxBArea - interArea) > 0 else 0.0
+        return iou
+
+    def _calculate_centroid_distance(self, boxA: list[int], boxB: list[int]) -> float:
+        """Tính khoảng cách Euclid giữa tâm của hai bounding box."""
+        cA_x = boxA[0] + boxA[2] / 2
+        cA_y = boxA[1] + boxA[3] / 2
+        cB_x = boxB[0] + boxB[2] / 2
+        cB_y = boxB[1] + boxB[3] / 2
+        return math.sqrt((cA_x - cB_x) ** 2 + (cA_y - cB_y) ** 2)
+
+    def _mark_exits(self, current_key: str | None, now: float):
         """Đánh dấu các biển số đã rời khỏi khung hình."""
         to_remove = []
-        for plate, state in self._plates.items():
-            if plate == current_plate:
+        for key, state in self._plates.items():
+            if key == current_key:
                 continue  # vẫn đang trong khung hình
 
             elapsed = now - state.last_seen
@@ -129,11 +197,11 @@ class FrameTracker:
 
             # Xóa tracking cho biển số đã exit và quá lâu không thấy
             if elapsed > self.exit_seconds * 5:
-                to_remove.append(plate)
+                to_remove.append(key)
 
             # Reset counter cho biển số chưa trigger nhưng mất tín hiệu
             if not state.triggered and elapsed > 1.0:
                 state.consecutive_count = 0
 
-        for plate in to_remove:
-            del self._plates[plate]
+        for key in to_remove:
+            del self._plates[key]
