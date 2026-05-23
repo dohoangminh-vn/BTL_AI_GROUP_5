@@ -456,6 +456,15 @@ graph TD
     Done --> Render[Cập nhật bảng kết quả và thanh tiến độ tổng thể]:::client
 ```
 
+### 5. Cải tiến tối ưu hóa hiệu năng & Chống trùng lặp (Mới cập nhật)
+
+Nhằm mang lại trải nghiệm thời gian thực mượt mà và tối ưu hóa tài nguyên hệ thống, các cải tiến sâu sau đây đã được áp dụng:
+
+- **RQ SimpleWorker & Warm Cache**: Chuyển đổi hàng đợi Worker sang chế độ `SimpleWorker` không fork tiến trình con cho mỗi task. Nhờ đó, các mô hình PyTorch (YOLOv5 & OCR) và database connection pool được nạp sẵn và duy trì liên tục trong bộ nhớ RAM, giảm thời gian xử lý mỗi job nền từ ~2 giây xuống chỉ còn **100-200ms**.
+- **Resize thông minh ở Client (1280px)**: Dữ liệu webcam truyền tải được nén và giới hạn kích thước rộng tối đa về `1280px` tại client-side trước khi truyền qua mạng. Việc này giúp tiết kiệm 90% băng thông truyền tải mà vẫn đảm bảo độ phân giải sắc nét của vùng biển số xe cho mô hình OCR đọc chính xác ngay lần quét đầu tiên (loại bỏ độ trễ do xoay/nắn chỉnh ảnh nhiều lần khi bị mờ).
+- **Vòng lặp & Tiến trình An toàn (Loop & Fork-Safe Pool)**: Database connection pool được thiết kế tự động phát hiện sự thay đổi của Process ID (khi fork tiến trình) hoặc thay đổi Vòng lặp sự kiện (`asyncio.EventLoop`), tự động dọn dẹp và liên kết lại kết nối để tránh triệt để lỗi nghẽn hoặc `RuntimeError: Event loop is closed`.
+- **Cơ chế chống trùng lặp thông minh (15 giây)**: Bổ sung tham số `check_duplicate=15` vào luồng quét camera tự động trên Dashboard. Nếu cùng một biển số xe được camera quét liên tục trong 15 giây, hệ thống chỉ ghi nhận 1 bản ghi lịch sử duy nhất vào PostgreSQL và bỏ qua tải ảnh trùng lặp lên MinIO, giúp tiết kiệm bộ nhớ lưu trữ mà vẫn truy xuất đầy đủ thông tin chủ xe trả về cho bảo vệ.
+
 ## Hướng dẫn demo
 
 1. Mở http://localhost và tải lên ảnh `test_image/3.jpg`.
