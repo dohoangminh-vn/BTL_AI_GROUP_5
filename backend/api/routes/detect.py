@@ -45,6 +45,7 @@ def _validate_upload(file: UploadFile, image_bytes: bytes):
 )
 async def detect_license_plate(
     file: UploadFile = File(..., description="Ảnh chụp mặt trước hoặc sau xe"),
+    check_duplicate: int = 0,
     background_tasks: BackgroundTasks = None,
 ):
     image_bytes = await file.read()
@@ -65,30 +66,62 @@ async def detect_license_plate(
     status = "unknown"
     history_id = None
 
+    is_duplicate = False
+    if license_plate and check_duplicate > 0:
+        pool = get_pool()
+        async with pool.acquire() as conn:
+            last_time = await conn.fetchval(
+                "SELECT detected_at FROM history WHERE license_plate = $1 ORDER BY detected_at DESC LIMIT 1",
+                license_plate,
+            )
+        if last_time:
+            from datetime import datetime
+            if last_time.tzinfo is not None:
+                elapsed = (datetime.now(last_time.tzinfo) - last_time).total_seconds()
+            else:
+                elapsed = (datetime.now() - last_time).total_seconds()
+            if elapsed < check_duplicate:
+                is_duplicate = True
+
     if license_plate:
-        image_url, base_name = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
-        base = base_name.rsplit(".", 1)[0]
-
-        if background_tasks is not None:
-            if result.get("annotated_image") is not None:
-                background_tasks.add_task(upload_ndarray, result["annotated_image"], f"{base}_annotated.jpg")
-            if result.get("crop_image") is not None:
-                background_tasks.add_task(upload_ndarray, result["crop_image"], f"{base}_crop.jpg")
-
         pool = get_pool()
         owner = await find_owner(pool, license_plate)
         status = "known" if owner else "stranger"
-        if not owner:
-            suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
 
-        history_id = await save_history(
-            pool,
-            license_plate=license_plate,
-            image_url=image_url,
-            confidence=confidence,
-            status=status,
-            owner_id=owner["id"] if owner else None,
-        )
+        if not is_duplicate:
+            image_url, base_name = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
+            base = base_name.rsplit(".", 1)[0]
+
+            if background_tasks is not None:
+                if result.get("annotated_image") is not None:
+                    background_tasks.add_task(upload_ndarray, result["annotated_image"], f"{base}_annotated.jpg")
+                if result.get("crop_image") is not None:
+                    background_tasks.add_task(upload_ndarray, result["crop_image"], f"{base}_crop.jpg")
+
+            if not owner:
+                suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
+
+            history_id = await save_history(
+                pool,
+                license_plate=license_plate,
+                image_url=image_url,
+                confidence=confidence,
+                status=status,
+                owner_id=owner["id"] if owner else None,
+            )
+        else:
+            if not owner:
+                suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
+            
+            # Fetch last history_id and image_url to return to client
+            async with pool.acquire() as conn:
+                last_row = await conn.fetchrow(
+                    "SELECT id, image_path FROM history WHERE license_plate = $1 ORDER BY detected_at DESC LIMIT 1",
+                    license_plate
+                )
+                if last_row:
+                    history_id = last_row["id"]
+                    image_url = last_row["image_path"]
 
     record_detection(
         mode="sync",

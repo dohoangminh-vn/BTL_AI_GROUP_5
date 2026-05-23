@@ -1,12 +1,22 @@
+import asyncio
 import os
-
 import asyncpg
 
 _pool = None
+_pool_pid = None
+_pool_loop = None
 
 
 async def init_pool():
-    global _pool
+    global _pool, _pool_pid, _pool_loop
+    current_pid = os.getpid()
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if _pool is not None and _pool_pid == current_pid and _pool_loop == current_loop:
+        return
     _pool = await asyncpg.create_pool(
         host=os.getenv("POSTGRES_HOST", "localhost"),
         port=int(os.getenv("POSTGRES_PORT", 5432)),
@@ -16,6 +26,8 @@ async def init_pool():
         min_size=2,
         max_size=10,
     )
+    _pool_pid = current_pid
+    _pool_loop = current_loop
 
 
 async def close_pool():

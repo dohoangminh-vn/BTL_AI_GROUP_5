@@ -241,7 +241,7 @@ export default function UserDashboard() {
 
       const formData = new FormData();
       formData.append('file', fileToSend);
-      const res = await fetch(`${API_BASE}/detect`, { method: 'POST', body: formData });
+      const res = await fetch(`${API_BASE}/detect?check_duplicate=15`, { method: 'POST', body: formData });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.detail || `Server error: ${res.status}`);

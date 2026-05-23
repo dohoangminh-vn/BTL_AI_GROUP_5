@@ -107,9 +107,14 @@ export default function LiveMonitor() {
 
       const canvas = canvasRef.current;
       const video = videoRef.current;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext('2d').drawImage(video, 0, 0);
+      const maxPx = 1280;
+      const scale = Math.min(1, maxPx / Math.max(video.videoWidth, video.videoHeight));
+      const w = Math.round(video.videoWidth * scale);
+      const h = Math.round(video.videoHeight * scale);
+
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(video, 0, 0, w, h);
 
       const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.7));
       if (!blob) {

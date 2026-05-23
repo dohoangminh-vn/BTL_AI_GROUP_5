@@ -14,6 +14,15 @@ from .services.storage import upload_image, upload_ndarray
 from .services.vector_search import search_similar_owners
 
 
+_worker_loop = None
+
+def run_async(coro):
+    global _worker_loop
+    if _worker_loop is None or _worker_loop.is_closed():
+        _worker_loop = asyncio.new_event_loop()
+    return _worker_loop.run_until_complete(coro)
+
+
 def process_detection_job(image_bytes: bytes, filename: str) -> dict:
     started_at = perf_counter()
     result = detect_from_bytes(image_bytes)
@@ -37,24 +46,21 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
 
         async def _db_ops():
             await init_pool()
-            try:
-                pool = get_pool()
-                found_owner = await find_owner(pool, license_plate)
-                found_status = "known" if found_owner else "stranger"
-                found_suggestions = [] if found_owner else search_similar_owners(license_plate)
-                found_history_id = await save_history(
-                    pool,
-                    license_plate=license_plate,
-                    image_url=image_url,
-                    confidence=confidence,
-                    status=found_status,
-                    owner_id=found_owner["id"] if found_owner else None,
-                )
-                return found_owner, found_status, found_history_id, found_suggestions
-            finally:
-                await close_pool()
+            pool = get_pool()
+            found_owner = await find_owner(pool, license_plate)
+            found_status = "known" if found_owner else "stranger"
+            found_suggestions = [] if found_owner else search_similar_owners(license_plate)
+            found_history_id = await save_history(
+                pool,
+                license_plate=license_plate,
+                image_url=image_url,
+                confidence=confidence,
+                status=found_status,
+                owner_id=found_owner["id"] if found_owner else None,
+            )
+            return found_owner, found_status, found_history_id, found_suggestions
 
-        owner, status, history_id, suggestions = asyncio.run(_db_ops())
+        owner, status, history_id, suggestions = run_async(_db_ops())
 
     return {
         "history_id": history_id,
@@ -119,23 +125,20 @@ def process_stream_detection_job(
 
         async def _db():
             await init_pool()
-            try:
-                pool = get_pool()
-                found_owner = await find_owner(pool, license_plate)
-                found_status = "known" if found_owner else "stranger"
-                hid = await save_history(
-                    pool,
-                    license_plate=license_plate,
-                    image_url=image_url,
-                    confidence=confidence,
-                    status=found_status,
-                    owner_id=found_owner["id"] if found_owner else None,
-                )
-                return found_owner, found_status, hid
-            finally:
-                await close_pool()
+            pool = get_pool()
+            found_owner = await find_owner(pool, license_plate)
+            found_status = "known" if found_owner else "stranger"
+            hid = await save_history(
+                pool,
+                license_plate=license_plate,
+                image_url=image_url,
+                confidence=confidence,
+                status=found_status,
+                owner_id=found_owner["id"] if found_owner else None,
+            )
+            return found_owner, found_status, hid
 
-        owner, status, history_id = asyncio.run(_db())
+        owner, status, history_id = run_async(_db())
 
     result = {
         "type": "stream_detection",
@@ -161,3 +164,15 @@ def process_stream_detection_job(
         pass
 
     return result
+
+
+# ── Preload AI models and database connection pool on worker startup ──
+try:
+    print("[Worker] Preloading AI models...")
+    from .core import lp_detector
+    lp_detector._load_models()
+    print("[Worker] AI models preloaded successfully.")
+except Exception as exc:
+    print(f"[Worker] Warning: Failed to preload AI models on startup: {exc}")
+
+

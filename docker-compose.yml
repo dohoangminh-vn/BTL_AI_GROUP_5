@@ -108,7 +108,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: btl_worker
-    command: ["rq", "worker", "detect", "--url", "redis://redis:6379/0"]
+    command: ["rq", "worker", "detect", "--url", "redis://redis:6379/0", "--worker-class", "rq.worker.SimpleWorker"]
     environment:
       - QDRANT_HOST=qdrant
       - POSTGRES_DB=${POSTGRES_DB:-btl_db}
