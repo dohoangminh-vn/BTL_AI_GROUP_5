@@ -600,6 +600,35 @@ Khi dùng chế độ Stream (giám sát real-time), pipeline chia 2 giai đoạ
 1. **Fast path** (~100ms): chỉ chạy LP_detector để vẽ overlay lên video
 2. **Background**: khi phát hiện ổn định (≥3 frame), enqueue RQ job để chạy OCR + lưu DB
 
+### Đánh giá hiệu năng & So sánh mô hình (Benchmarks)
+
+Hệ thống đã được chạy thực nghiệm đánh giá độ chính xác và tốc độ xử lý trên tập dữ liệu thử nghiệm `data_test` gồm **471 mẫu ảnh** thực tế (bao gồm cả Ô tô và Xe máy). 
+
+Dưới đây là bảng so sánh hiệu năng chi tiết giữa cấu hình **Mô hình NANO (mặc định)** và **Mô hình STANDARD (tiêu chuẩn)** chạy trên CPU:
+
+| Chỉ số so sánh | Mô hình NANO (YOLOv5n) | Mô hình STANDARD (YOLOv5s/m) | Mức độ thay đổi |
+| --- | --- | --- | --- |
+| **Kích thước file mô hình** | **7.40 MB** (3.59MB Det + 3.81MB OCR) | 80.64 MB (40.13MB Det + 40.51MB OCR) | Standard nặng hơn **10.9x** |
+| **Tỷ lệ phát hiện (Recall)** | 99.15% (467/471) | **99.36%** (468/471) | Tăng **+0.21%** |
+| **Độ chính xác chuẩn hóa (Cleaned)** | 88.11% (415/471) | **94.69%** (446/471) | Tăng **+6.58%** |
+| **Tỷ lệ lỗi ký tự (Mean CER)** | 2.60% | **1.35%** | Giảm **-1.25%** (giảm nửa số lỗi) |
+| **Trễ trung vị (Median Latency)** | **117.5 ms** | 482.7 ms | Standard chậm hơn **4.1x** |
+| **Trễ trung bình (Mean Latency)** | **161.2 ms** | 455.4 ms | Standard chậm hơn **2.8x** |
+
+#### Hiệu năng chi tiết theo phương tiện:
+- **Car (Ô tô - 153 ảnh):**
+  - Mô hình NANO: Tỷ lệ phát hiện **97.39%** | Độ chính xác chuẩn hóa **83.66%**
+  - Mô hình STANDARD: Tỷ lệ phát hiện **98.69%** | Độ chính xác chuẩn hóa **86.93%** (+3.27%)
+- **Motorbike (Xe máy - 318 ảnh):**
+  - Mô hình NANO: Tỷ lệ phát hiện **100.00%** | Độ chính xác chuẩn hóa **90.25%**
+  - Mô hình STANDARD: Tỷ lệ phát hiện **99.69%** | Độ chính xác chuẩn hóa **98.43%** (+8.18%)
+
+#### Khuyến nghị lựa chọn:
+- **Chọn Mô hình NANO (Mặc định):** Phù hợp với các bài toán cần xử lý luồng camera giám sát thời gian thực trực tuyến (Real-time Video Streaming) nơi cần tốc độ cao, trễ thấp (~117ms) và tiết kiệm tài nguyên phần cứng.
+- **Chọn Mô hình STANDARD:** Phù hợp với các bãi đỗ xe thông minh, hệ thống soát vé, trạm thu phí tự động nơi cần độ chính xác nhận dạng tuyệt đối (lên tới **98.43%** cho xe máy) và thời gian trễ xử lý ảnh tĩnh khoảng ~480ms là hoàn toàn chấp nhận được.
+
+*Chi tiết báo cáo và danh sách lỗi nhận diện có thể tham khảo tại tệp [data_test/model_comparison_report.md](data_test/model_comparison_report.md) và [data_test/evaluation_report.md](data_test/evaluation_report.md).*
+
 ## Dependency
 
 ### Backend (Python 3.10)
