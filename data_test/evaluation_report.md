@@ -1,6 +1,6 @@
 # Báo cáo đánh giá hiệu năng mô hình (License Plate Evaluation Report)
 
-Ngày đánh giá: 2026-05-26 22:25:06
+Ngày đánh giá: 2026-05-27 14:05:14
 
 ## 1. Kết quả tổng quan
 
@@ -11,17 +11,17 @@ Ngày đánh giá: 2026-05-26 22:25:06
 | **Độ chính xác chuẩn hóa (Cleaned Accuracy)** | 88.11% (415/471) |
 | **Độ chính xác tuyệt đối (Strict Accuracy)** | 0.00% (0/471) |
 | **Tỷ lệ lỗi ký tự trung bình (Mean CER)** | 2.60% |
-| **Thời gian xử lý trung bình** | 161.2 ms |
-| **Thời gian xử lý trung vị (Median)** | 117.5 ms |
-| **Thời gian xử lý phân vị 95 (P95)** | 313.5 ms |
+| **Thời gian xử lý trung bình** | 172.8 ms |
+| **Thời gian xử lý trung vị (Median)** | 115.8 ms |
+| **Thời gian xử lý phân vị 95 (P95)** | 276.1 ms |
 
 
 ## 2. Kết quả theo loại phương tiện
 
 | Loại xe | Số lượng | Tỷ lệ phát hiện | Độ chính xác chuẩn hóa | Độ chính xác tuyệt đối | Mean CER | Trễ trung bình |
 | --- | --- | --- | --- | --- | --- | --- |
-| car | 153 | 97.39% | 83.66% | 0.00% | 5.05% | 199.8 ms |
-| motorbike | 318 | 100.00% | 90.25% | 0.00% | 1.42% | 142.6 ms |
+| car | 153 | 97.39% | 83.66% | 0.00% | 5.05% | 240.6 ms |
+| motorbike | 318 | 100.00% | 90.25% | 0.00% | 1.42% | 140.2 ms |
 
 
 ## 3. Phân tích các trường hợp lỗi (Tổng số: 56 lỗi nhận diện)
@@ -30,10 +30,10 @@ Dưới đây là các trường hợp nhận diện không khớp (hoặc phát
 
 | Ảnh | Loại xe | Thực tế (GT) | Dự đoán (Pred) | Khoảng cách CER | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| `CarLongPlateGen27.jpg` | car | `51F7 3420` | `N/A` | 100.0% | Không phát hiện biển |
-| `CarLongPlateGen3638.jpg` | car | `51A 9641` | `N/A` | 100.0% | Không phát hiện biển |
-| `CarLongPlateGen2979.jpg` | car | `48A 0522` | `N/A` | 100.0% | Không phát hiện biển |
-| `CarLongPlateGen958.jpg` | car | `51G5 1337` | `N/A` | 100.0% | Không phát hiện biển |
+| `CarLongPlateGen27.jpg` | car | `51F7 3420` | `nan` | 100.0% | Không phát hiện biển |
+| `CarLongPlateGen3638.jpg` | car | `51A 9641` | `nan` | 100.0% | Không phát hiện biển |
+| `CarLongPlateGen2979.jpg` | car | `48A 0522` | `nan` | 100.0% | Không phát hiện biển |
+| `CarLongPlateGen958.jpg` | car | `51G5 1337` | `nan` | 100.0% | Không phát hiện biển |
 | `xemayBigPlate125.jpg` | motorbike | `65P1 3348` | `65H7-1833` | 62.5% | Sai ký tự |
 | `CarLongPlate715.jpg` | car | `29A5 1796` | `2996-A517` | 50.0% | Sai ký tự |
 | `CarLongPlateGen293.jpg` | car | `51C5 0553 ` | `51GE0E53` | 37.5% | Sai ký tự |

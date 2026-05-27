@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, field_validator
 
+from ...core.lp_formatter import clean_plate, format_plate
 from ...db.crud import (
     create_owner,
     delete_owner,
@@ -44,16 +45,15 @@ class OwnerCreate(BaseModel):
     @field_validator("license_plate")
     @classmethod
     def validate_plate(cls, v):
-        v = v.strip().upper()
-        if "-" not in v:
-            raise ValueError("Biển số không hợp lệ — phải có dấu '-' (VD: 30A-12345, 60B6-88888)")
-        # Định dạng biển số VN: 2 chữ số tỉnh + sê-ri (1 chữ cái, hoặc chữ cái + chữ số/chữ cái) + gạch ngang + 3-5 chữ số (xe máy có thể có dấu chấm)
-        if not re.match(r"^[0-9]{2}[A-Z][0-9A-Z]?-[0-9]{3,5}(\.[0-9]{1,2})?$", v):
+        clean = clean_plate(v)
+        # Định dạng biển số VN sau khi chuẩn hóa: 
+        # 2 chữ số tỉnh + 1 chữ cái + 0 đến 2 chữ cái/chữ số sê-ri + 4 đến 5 chữ số đăng ký
+        if not re.match(r"^[0-9]{2}[A-Z][0-9A-Z]{0,2}[0-9]{4,5}$", clean):
             raise ValueError(
-                "Biển số không đúng định dạng. "
-                "VD hợp lệ: 30A-12345, 60B6-88888, 29BA-12345, 51A-123.45"
+                "Biển số không đúng định dạng Việt Nam hợp lệ. "
+                "VD hợp lệ: 30D-666.66, 60B6-8888, 29AG-777.77, 29Y3-036.58"
             )
-        return v
+        return clean
 
 
 class OwnerUpdate(BaseModel):
@@ -67,30 +67,37 @@ class OwnerUpdate(BaseModel):
 async def list_owners():
     pool = get_pool()
     owners = await get_all_owners(pool)
+    for owner in owners:
+        owner["license_plate"] = format_plate(owner["license_plate"], owner.get("vehicle_type"))
     return {"total": len(owners), "owners": owners}
 
 
 @router.get("/owners/{plate}", summary="Tra cứu chủ xe theo biển số")
 async def get_owner(plate: str):
     pool = get_pool()
-    normalized_plate = plate.strip().upper()
+    normalized_plate = clean_plate(plate)
     owner = await find_owner(pool, normalized_plate)
 
     if not owner:
         suggestions = await asyncio.to_thread(search_similar_owners, normalized_plate)
+        for sugg in suggestions:
+            sugg["license_plate"] = format_plate(sugg["license_plate"], sugg.get("vehicle_type"))
         return {
             "found": False,
-            "license_plate": normalized_plate,
+            "license_plate": format_plate(normalized_plate),
             "owner": None,
             "recent_history": [],
             "suggestions": suggestions,
         }
 
+    owner["license_plate"] = format_plate(owner["license_plate"], owner.get("vehicle_type"))
     history = await get_history(pool, normalized_plate, limit=5)
+    for h in history:
+        h["license_plate"] = format_plate(h["license_plate"], h.get("vehicle_type"))
 
     return {
         "found": True,
-        "license_plate": normalized_plate,
+        "license_plate": owner["license_plate"],
         "owner": owner,
         "recent_history": history,
         "suggestions": [],
@@ -102,7 +109,7 @@ async def add_owner(data: OwnerCreate):
     pool = get_pool()
     existing = await find_owner(pool, data.license_plate)
     if existing:
-        raise HTTPException(status_code=409, detail=f"Biển số {data.license_plate} đã tồn tại trong hệ thống")
+        raise HTTPException(status_code=409, detail=f"Biển số {format_plate(data.license_plate)} đã tồn tại trong hệ thống")
 
     owner_id = await create_owner(
         pool,
@@ -154,12 +161,16 @@ async def list_history(limit: int = 50):
         raise HTTPException(status_code=400, detail="limit tối đa là 200")
     pool = get_pool()
     rows = await get_all_history(pool, limit=limit)
+    for row in rows:
+        row["license_plate"] = format_plate(row["license_plate"], row.get("vehicle_type"))
     return {"total": len(rows), "history": rows}
 
 
 @router.get("/history/{plate}", summary="Xem lịch sử nhận diện của một biển số")
 async def get_plate_history(plate: str, limit: int = 20):
     pool = get_pool()
-    normalized_plate = plate.strip().upper()
+    normalized_plate = clean_plate(plate)
     rows = await get_history(pool, normalized_plate, limit=limit)
-    return {"license_plate": normalized_plate, "total": len(rows), "history": rows}
+    for row in rows:
+        row["license_plate"] = format_plate(row["license_plate"], row.get("vehicle_type"))
+    return {"license_plate": format_plate(normalized_plate), "total": len(rows), "history": rows}

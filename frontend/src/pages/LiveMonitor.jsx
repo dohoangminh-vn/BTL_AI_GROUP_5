@@ -6,7 +6,7 @@ const API = '/api';
 export default function LiveMonitor() {
   // ── State ──────────────────────────────────────────────────────────
   const [source, setSource] = useState('webcam');       // webcam | ipcam
-  const [ipcamUrl, setIpcamUrl] = useState('');
+  const [ipcamUrl, setIpcamUrl] = useState('/app/video/test.mp4');
   const [streaming, setStreaming] = useState(false);
   const [autoMode, setAutoMode] = useState(true);
   const [fps, setFps] = useState(5);
@@ -219,7 +219,14 @@ export default function LiveMonitor() {
     }
   };
 
-  useEffect(() => () => { stopFrameLoop(); stopWebcam(); }, [stopFrameLoop, stopWebcam]);
+  useEffect(() => {
+    return () => {
+      stopFrameLoop();
+      stopWebcam();
+      // Always stop the IP Camera / video stream when navigating away from Live Monitor
+      fetch(`${API}/stream/stop-ipcam`, { method: 'POST' }).catch(() => {});
+    };
+  }, [stopFrameLoop, stopWebcam]);
 
   // ── Draw bounding box overlay ──────────────────────────────────────
   const drawOverlay = (data, vw, vh) => {
@@ -308,9 +315,10 @@ export default function LiveMonitor() {
             </select>
           </div>
           {source === 'ipcam' && (
-            <div className="sm:col-span-3">
-              <label className="text-slate-400 block mb-1">URL luồng MJPEG</label>
+            <div className="sm:col-span-3 space-y-1">
+              <label className="text-slate-400 block mb-1">URL luồng MJPEG hoặc Đường dẫn video</label>
               <input type="text" placeholder="http://192.168.1.100/stream" value={ipcamUrl} onChange={e => setIpcamUrl(e.target.value)} disabled={streaming} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm"/>
+              <p className="text-[11px] text-slate-500">⚠ Mẹo: Giữ nguyên đường dẫn mặc định <code className="text-cyan-400">/app/video/test.mp4</code> để chạy thử nghiệm với tệp video có sẵn.</p>
             </div>
           )}
         </div>

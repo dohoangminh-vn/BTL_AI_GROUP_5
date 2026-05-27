@@ -256,16 +256,25 @@ docker compose restart nginx
 - Hiển thị gợi ý biển số gần đúng từ Qdrant khi OCR không khớp chính xác.
 - **Nhận diện hàng loạt** — chọn nhiều ảnh cùng lúc, xử lý song song, xem bảng kết quả với trạng thái từng file theo thời gian thực.
 - **Hiển thị nhiều biển số** — khi ảnh có nhiều xe, hiển thị biển số chính trước rồi liệt kê các biển số phụ kèm độ tin cậy.
+- **Giám sát trực tuyến & Kiểm thử bằng video mẫu**: Hỗ trợ mở camera live hoặc chạy tệp video test sẵn có (`/app/video/test.mp4`). Tích hợp công nghệ *Frame Skipping* qua `.grab()` giúp tệp video chạy đúng tốc độ thực tế (real-time speed) và tự động lặp lại (loop) khi kết thúc luồng.
 
 ### Giao diện quản trị
 
 - Xem lịch sử nhận diện kèm thống kê tổng hợp (tổng số, đã đăng ký/người lạ/không đọc được, biểu đồ theo ngày).
 - Lọc lịch sử theo biển số, trạng thái, độ tin cậy.
 - Xem ảnh xe đã lưu từ MinIO.
-- Xuất lịch sử nhận diện ra file CSV (tương thích Excel với BOM).
+- Xuất lịch sử nhận diện ra file CSV đầy đủ thông tin chủ xe (tương thích Excel với BOM).
 - Thêm, sửa, xóa thông tin chủ xe.
 - Cảnh báo kiểm tra địa chỉ — thông báo nếu tỉnh/thành phố nhập vào không khớp với danh sách 63 tỉnh thành Việt Nam (không chặn, chỉ mang tính thông báo).
 - Tìm kiếm chủ xe theo tên, biển số, số điện thoại, địa chỉ hoặc loại xe.
+- **Hộp thoại chi tiết chủ xe (Maxping)**: Hiển thị cột Chủ xe trong bảng lịch sử. Xe đã đăng ký hiển thị tên chủ xe dưới dạng liên kết màu xanh Cyan; khi bấm vào sẽ mở Modal Pop-up kính mờ (glassmorphism) hiển thị đầy đủ thông tin: Họ tên, biển số, loại xe (kèm emoji), SĐT và địa chỉ của chủ xe.
+- **Tìm kiếm nâng cao**: Cho phép tìm kiếm lịch sử nhận dạng trực tiếp bằng tên chủ xe, số điện thoại hoặc địa chỉ của họ.
+
+### Chuẩn hóa & An toàn dữ liệu
+
+- **Chuẩn hóa định dạng biển số xe**: Tự động định dạng biển số xe theo quy chuẩn Việt Nam (biển cũ 4 số: `XX-X-XXXX` hoặc `XXXX-XXXX`; biển mới 5 số: `XX-XX-XXX.XX` hoặc `XX-X-XXX.XX`).
+- **Tự động nhận diện loại phương tiện**: Tự động suy luận loại phương tiện (Ô tô/Xe máy) dựa trên tỷ lệ khung bao biển số (ô tô có tỷ lệ width/height > 2.0) giúp hệ thống định dạng chuẩn xác biển ô tô dài bị nghiêng hoặc xe lạ chưa đăng ký.
+- **Watermark ảnh chụp**: Tự động in đè dấu thời gian thực và tên bãi đỗ xe/vị trí camera (cấu hình động qua biến `CAMERA_OVERLAY_TEXT` trong `.env`) ở góc dưới bên trái của ảnh chụp xe trước khi lưu trữ vào Database (MinIO). Thiết kế chữ màu trắng viền đen (drop shadow) nổi bật chống lóa.
 
 ### API Backend
 

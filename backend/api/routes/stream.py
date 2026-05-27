@@ -140,7 +140,7 @@ def _process_single_frame(image_bytes: bytes) -> dict:
 # ── IP Camera background task (Backend pulls MJPEG) ───────────────────
 def _ipcam_worker(url: str, stop_event: threading.Event):
     """Background thread that reads MJPEG stream from IP camera."""
-    global _ipcam_latest_frame
+    global _ipcam_latest_frame, _ipcam_url
 
     logger.info("IP Camera worker started: %s", url)
     cap = cv2.VideoCapture(url)
@@ -152,66 +152,96 @@ def _ipcam_worker(url: str, stop_event: threading.Event):
     fps_target = float(os.getenv("STREAM_FPS", "5"))
     frame_interval = 1.0 / fps_target
 
-    while not stop_event.is_set():
-        t0 = time.time()
-        ret, frame = cap.read()
-        if not ret:
-            logger.warning("IP Camera read failed, retrying in 1s...")
-            time.sleep(1)
-            cap.release()
-            cap = cv2.VideoCapture(url)
-            continue
+    # Determine skip count based on video frame rate to match real-time speed
+    fps_video = cap.get(cv2.CAP_PROP_FPS)
+    skip_count = max(1, int(round(fps_video / fps_target))) if (fps_video and fps_video > 0) else 1
 
-        # Process frame
-        # Encode raw frame as JPEG for processing
-        _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        frame_bytes = buf.tobytes()
-        result = _process_single_frame(frame_bytes)
+    no_client_since = None
 
-        # Draw bounding boxes on frame for frontend preview if detections exist
-        preview_frame = frame.copy()
-        for d in result.get("detections", []):
-            if d.get("bbox"):
-                x, y, w, h = d["bbox"]
-                img_w, img_h = d["image_size"]
-                orig_h, orig_w = frame.shape[:2]
-                scale_x = orig_w / img_w
-                scale_y = orig_h / img_h
-                bx, by, bw, bh = int(x * scale_x), int(y * scale_y), int(w * scale_x), int(h * scale_y)
-                
-                triggered = result.get("triggered", False)
-                color = (11, 158, 245) if triggered else (212, 182, 0) # Orange (#f59e0b) or Cyan (#06b6d4) in BGR
-                cv2.rectangle(preview_frame, (bx, by), (bx + bw, by + bh), color, 3)
-                
-                # Draw text background
-                label = f"LPR {d['confidence']*100:.0f}%"
-                (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
-                cv2.rectangle(preview_frame, (bx, by - th - 10), (bx + tw + 10, by), color, -1)
-                cv2.putText(preview_frame, label, (bx + 5, by - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+    try:
+        while not stop_event.is_set():
+            t0 = time.time()
 
-        # Encode annotated frame as JPEG for preview
-        _, preview_buf = cv2.imencode(".jpg", preview_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        preview_bytes = preview_buf.tobytes()
+            # Auto-stop local video files if no clients are listening to save resources
+            from .websocket import _clients
+            is_local_video = url.endswith((".mp4", ".avi", ".mkv", ".mov")) or "/app/video/" in url
+            if is_local_video and len(_clients) == 0:
+                if no_client_since is None:
+                    no_client_since = time.time()
+                elif time.time() - no_client_since > 15:
+                    logger.info("No active WebSocket clients connected. Automatically stopping local video stream to save resources.")
+                    break
+            else:
+                no_client_since = None
+            
+            # Grab and skip frames to maintain real-time speed
+            for _ in range(skip_count - 1):
+                if not cap.grab():
+                    break
 
-        # Store latest frame for frontend preview
+            ret, frame = cap.read()
+            if not ret:
+                logger.warning("IP Camera read failed or video finished, retrying in 1s...")
+                time.sleep(1)
+                cap.release()
+                cap = cv2.VideoCapture(url)
+                fps_video = cap.get(cv2.CAP_PROP_FPS)
+                skip_count = max(1, int(round(fps_video / fps_target))) if (fps_video and fps_video > 0) else 1
+                continue
+
+            # Process frame
+            # Encode raw frame as JPEG for processing
+            _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            frame_bytes = buf.tobytes()
+            result = _process_single_frame(frame_bytes)
+
+            # Draw bounding boxes on frame for frontend preview if detections exist
+            preview_frame = frame.copy()
+            for d in result.get("detections", []):
+                if d.get("bbox"):
+                    x, y, w, h = d["bbox"]
+                    img_w, img_h = d["image_size"]
+                    orig_h, orig_w = frame.shape[:2]
+                    scale_x = orig_w / img_w
+                    scale_y = orig_h / img_h
+                    bx, by, bw, bh = int(x * scale_x), int(y * scale_y), int(w * scale_x), int(h * scale_y)
+                    
+                    triggered = result.get("triggered", False)
+                    color = (11, 158, 245) if triggered else (212, 182, 0) # Orange (#f59e0b) or Cyan (#06b6d4) in BGR
+                    cv2.rectangle(preview_frame, (bx, by), (bx + bw, by + bh), color, 3)
+                    
+                    # Draw text background
+                    label = f"LPR {d['confidence']*100:.0f}%"
+                    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                    cv2.rectangle(preview_frame, (bx, by - th - 10), (bx + tw + 10, by), color, -1)
+                    cv2.putText(preview_frame, label, (bx + 5, by - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+
+            # Encode annotated frame as JPEG for preview
+            _, preview_buf = cv2.imencode(".jpg", preview_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            preview_bytes = preview_buf.tobytes()
+
+            # Store latest frame for frontend preview
+            with _ipcam_lock:
+                _ipcam_latest_frame = preview_bytes
+
+            # If triggered, the job is already enqueued in _process_single_frame
+            if result.get("triggered"):
+                logger.info(
+                    "IP Camera triggered: plate=%s conf=%.2f",
+                    result.get("plate_text"),
+                    result["detections"][0]["confidence"] if result["detections"] else 0,
+                )
+
+            elapsed = time.time() - t0
+            sleep_time = max(0, frame_interval - elapsed)
+            if sleep_time > 0:
+                stop_event.wait(sleep_time)  # interruptible sleep
+    finally:
+        cap.release()
+        logger.info("IP Camera worker stopped")
+        _ipcam_url = None
         with _ipcam_lock:
-            _ipcam_latest_frame = preview_bytes
-
-        # If triggered, the job is already enqueued in _process_single_frame
-        if result.get("triggered"):
-            logger.info(
-                "IP Camera triggered: plate=%s conf=%.2f",
-                result.get("plate_text"),
-                result["detections"][0]["confidence"] if result["detections"] else 0,
-            )
-
-        elapsed = time.time() - t0
-        sleep_time = max(0, frame_interval - elapsed)
-        if sleep_time > 0:
-            stop_event.wait(sleep_time)  # interruptible sleep
-
-    cap.release()
-    logger.info("IP Camera worker stopped")
+            _ipcam_latest_frame = None
 
 
 @router.post(

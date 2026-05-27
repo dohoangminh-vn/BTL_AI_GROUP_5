@@ -17,8 +17,15 @@ async def lifespan(app: FastAPI):
     await init_pool()
     try:
         from .db.database import get_pool
+        pool = get_pool()
+        
+        # Tự động chuẩn hóa tất cả biển số hiện tại trong database về dạng viết liền chữ-số viết hoa
+        async with pool.acquire() as conn:
+            await conn.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS vehicle_type VARCHAR(20)")
+            await conn.execute("UPDATE owners SET license_plate = regexp_replace(upper(license_plate), '[^0-9A-Z]', '', 'g')")
+            await conn.execute("UPDATE history SET license_plate = regexp_replace(upper(license_plate), '[^0-9A-Z]', '', 'g')")
 
-        owner_rows = await get_all_owners(get_pool())
+        owner_rows = await get_all_owners(pool)
         await asyncio.to_thread(sync_owner_vectors, owner_rows)
     except Exception as exc:
         print(f"Warning: Could not sync Qdrant owner vectors: {exc}")

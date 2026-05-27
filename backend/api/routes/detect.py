@@ -15,6 +15,7 @@ from ...services.storage import upload_image, upload_ndarray
 from ...services.vector_search import search_similar_owners
 from ...worker import process_detection_job
 
+from ...core.lp_formatter import clean_plate, format_plate
 router = APIRouter()
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/jpg", "image/webp"}
@@ -57,7 +58,8 @@ async def detect_license_plate(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    license_plate = result["license_plate"]
+    raw_lp = result["license_plate"]
+    clean_lp = clean_plate(raw_lp) if raw_lp else None
     confidence = round(result["confidence"], 4) if result["confidence"] is not None else None
 
     image_url = None
@@ -67,12 +69,12 @@ async def detect_license_plate(
     history_id = None
 
     is_duplicate = False
-    if license_plate and check_duplicate > 0:
+    if clean_lp and check_duplicate > 0:
         pool = get_pool()
         async with pool.acquire() as conn:
             last_time = await conn.fetchval(
                 "SELECT detected_at FROM history WHERE license_plate = $1 ORDER BY detected_at DESC LIMIT 1",
-                license_plate,
+                clean_lp,
             )
         if last_time:
             from datetime import datetime
@@ -83,10 +85,20 @@ async def detect_license_plate(
             if elapsed < check_duplicate:
                 is_duplicate = True
 
-    if license_plate:
+    inferred_vtype = None
+    bbox = result.get("bbox")
+    if bbox and len(bbox) == 4:
+        bx, by, bw, bh = bbox
+        if bh > 0 and (bw / bh) > 2.0:
+            inferred_vtype = "car"
+        else:
+            inferred_vtype = "motorbike"
+
+    if clean_lp:
         pool = get_pool()
-        owner = await find_owner(pool, license_plate)
+        owner = await find_owner(pool, clean_lp)
         status = "known" if owner else "stranger"
+        vtype_to_save = owner["vehicle_type"] if owner else inferred_vtype
 
         if not is_duplicate:
             image_url, base_name = await asyncio.to_thread(upload_image, image_bytes, file.filename or "upload.jpg")
@@ -99,25 +111,26 @@ async def detect_license_plate(
                     background_tasks.add_task(upload_ndarray, result["crop_image"], f"{base}_crop.jpg")
 
             if not owner:
-                suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
+                suggestions = await asyncio.to_thread(search_similar_owners, clean_lp)
 
             history_id = await save_history(
                 pool,
-                license_plate=license_plate,
+                license_plate=clean_lp,
                 image_url=image_url,
                 confidence=confidence,
                 status=status,
                 owner_id=owner["id"] if owner else None,
+                vehicle_type=vtype_to_save,
             )
         else:
             if not owner:
-                suggestions = await asyncio.to_thread(search_similar_owners, license_plate)
+                suggestions = await asyncio.to_thread(search_similar_owners, clean_lp)
             
             # Fetch last history_id and image_url to return to client
             async with pool.acquire() as conn:
                 last_row = await conn.fetchrow(
                     "SELECT id, image_path FROM history WHERE license_plate = $1 ORDER BY detected_at DESC LIMIT 1",
-                    license_plate
+                    clean_lp
                 )
                 if last_row:
                     history_id = last_row["id"]
@@ -125,25 +138,40 @@ async def detect_license_plate(
 
     record_detection(
         mode="sync",
-        found=license_plate is not None,
+        found=clean_lp is not None,
         status=status,
         confidence=confidence,
         latency_seconds=perf_counter() - started_at,
     )
 
+    # Định dạng lại biển số của suggestions và owner trước khi trả về
+    for sugg in suggestions:
+        sugg["license_plate"] = format_plate(sugg["license_plate"], sugg.get("vehicle_type"))
+    if owner:
+        owner["license_plate"] = format_plate(owner["license_plate"], owner.get("vehicle_type"))
+
     return {
         "history_id": history_id,
         "filename": file.filename,
-        "license_plate": license_plate,
+        "license_plate": format_plate(raw_lp, owner.get("vehicle_type") if owner else inferred_vtype) if raw_lp else None,
         "confidence": confidence,
         "bbox": result["bbox"],
         "image_size": result["image_size"],
-        "found": license_plate is not None,
+        "found": clean_lp is not None,
         "status": status,
         "owner": owner,
         "suggestions": suggestions,
         "image_url": image_url,
-        "all_plates": result.get("all_plates", []),
+        "all_plates": [
+            {
+                **p,
+                "license_plate": format_plate(
+                    p["license_plate"],
+                    "car" if (p.get("bbox") and len(p["bbox"]) == 4 and p["bbox"][3] > 0 and (p["bbox"][2] / p["bbox"][3]) > 2.0) else None
+                )
+            }
+            for p in result.get("all_plates", [])
+        ],
     }
 
 

@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VN PlateAI - Slide Thuyết Trình</title>
+    <!-- Reveal.js CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/reveal.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/theme/dracula.min.css">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+
+    <!-- Custom CSS for Premium Design -->
+    <style>
+        :root {
+            --r-main-font: 'Outfit', sans-serif;
+            --r-heading-font: 'Outfit', sans-serif;
+            --r-code-font: 'Fira Code', monospace;
+            --primary-color: #06b6d4; /* Cyan */
+            --accent-color: #8b5cf6;  /* Purple */
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        .reveal {
+            font-family: var(--r-main-font);
+            background: var(--bg-gradient);
+            color: #f1f5f9;
+        }
+
+        .reveal h1, .reveal h2, .reveal h3, .reveal h4 {
+            font-weight: 800;
+            text-transform: none;
+            text-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            letter-spacing: -0.5px;
+        }
+
+        .reveal h1 {
+            font-size: 2.5em;
+            background: linear-gradient(to right, #00f2fe, #4facfe);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .reveal h2 {
+            font-size: 1.8em;
+            color: #38bdf8;
+            margin-bottom: 20px;
+        }
+
+        .reveal h3 {
+            color: #a78bfa;
+        }
+
+        /* Glassmorphic Cards */
+        .card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            margin: 10px;
+            text-align: left;
+        }
+
+        .card-header {
+            font-weight: 600;
+            color: var(--primary-color);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Layout Grid */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+        }
+
+        /* Custom Bullet Points */
+        .custom-list {
+            list-style: none !important;
+            padding-left: 0 !important;
+            margin: 0 !important;
+        }
+
+        .custom-list li {
+            position: relative;
+            padding-left: 30px;
+            margin-bottom: 12px !important;
+            font-size: 0.9em;
+            line-height: 1.4;
+        }
+
+        .custom-list li::before {
+            content: "✦";
+            position: absolute;
+            left: 0;
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+
+        .custom-list li.accent::before {
+            color: var(--accent-color);
+        }
+
+        /* Table Design */
+        .reveal table {
+            font-size: 0.65em;
+            border-collapse: collapse;
+            margin: 20px auto;
+            width: 100%;
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .reveal table th {
+            background: rgba(139, 92, 246, 0.3);
+            color: #c084fc;
+            font-weight: 600;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .reveal table td {
+            padding: 10px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .reveal table tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .highlight-text {
+            color: #f43f5e;
+            font-weight: 600;
+        }
+
+        .cyan-text {
+            color: #22d3ee;
+            font-weight: 600;
+        }
+
+        .purple-text {
+            color: #c084fc;
+            font-weight: 600;
+        }
+
+        .green-text {
+            color: #4ade80;
+            font-weight: 600;
+        }
+
+        /* Slide Footer */
+        .slide-footer {
+            position: absolute;
+            bottom: -50px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.4em;
+            color: rgba(255, 255, 255, 0.3);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            padding-top: 10px;
+        }
+
+        /* Badges */
+        .badge {
+            background: rgba(6, 182, 212, 0.2);
+            border: 1px solid rgba(6, 182, 212, 0.4);
+            color: #22d3ee;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 0.7em;
+            font-weight: 600;
+        }
+
+        .badge-purple {
+            background: rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            color: #c084fc;
+        }
+    </style>
+</head>
+<body>
+    <div class="reveal">
+        <div class="slides">
+
+            <!-- SLIDE 1: Title Slide -->
+            <section data-transition="zoom">
+                <div style="margin-top: 50px;">
+                    <span class="badge" style="font-size: 0.9rem; padding: 6px 16px;">BÀI TẬP LỚN MÔN HỌC</span>
+                    <h1 style="font-size: 3em; margin: 20px 0 10px 0; font-weight: 800;">VN PlateAI</h1>
+                    <h3 style="font-size: 1.3em; color: #94a3b8; font-weight: 400; margin-bottom: 40px;">
+                        Hệ thống Giám sát & Nhận diện Biển số xe Việt Nam thời gian thực
+                    </h3>
+                </div>
+                
+                <div class="grid-3" style="max-width: 900px; margin: 0 auto; font-size: 0.8em;">
+                    <div class="card" style="text-align: center; padding: 15px;">
+                        <div class="cyan-text" style="font-weight: 600; margin-bottom: 5px;">ĐỀ TÀI LỰA CHỌN</div>
+                        <div style="color: #cbd5e1; font-size: 0.9em;">Use Case 2: Nhận diện & đối khớp chủ xe</div>
+                    </div>
+                    <div class="card" style="text-align: center; padding: 15px;">
+                        <div class="purple-text" style="font-weight: 600; margin-bottom: 5px;">NHÓM THỰC HIỆN</div>
+                        <div style="color: #cbd5e1; font-size: 0.9em;">Nhóm 5 - Lớp Kỹ nghệ Hệ thống AI</div>
+                    </div>
+                    <div class="card" style="text-align: center; padding: 15px;">
+                        <div class="green-text" style="font-weight: 600; margin-bottom: 5px;">MÔI TRƯỜNG</div>
+                        <div style="color: #cbd5e1; font-size: 0.9em;">Docker Compose & Nginx Gateway</div>
+                    </div>
+                </div>
+                <div style="margin-top: 40px; font-size: 0.6em; color: rgba(255,255,255,0.4)">Trường Đại học Công nghệ - ĐHQGHN</div>
+            </section>
+
+            <!-- SLIDE 2: Use Case & Real-world Problems -->
+            <section data-transition="slide-in fade-out">
+                <h2>Bài Toán Thực Tế & Yêu Cầu Đề Tài</h2>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">🎯 Use Case 2: Kiểm soát bãi xe thông minh</div>
+                        <ul class="custom-list">
+                            <li><span class="cyan-text">Nhân viên trực cổng:</span> Tải ảnh phương tiện / Quét camera trực tiếp $\rightarrow$ Đối khớp thông tin chủ xe trong cơ sở dữ liệu.</li>
+                            <li><span class="purple-text">Quản trị viên:</span> CRUD thông tin chủ xe, truy vấn lịch sử ra vào bãi, xuất báo cáo CSV, giám sát hạ tầng.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">⚠️ Các bài toán kỹ thuật cần giải quyết</div>
+                        <ul class="custom-list">
+                            <li class="fragment"><span class="highlight-text">Đa dạng định dạng:</span> Phân biệt và chuẩn hóa biển số xe máy (2 dòng, 4/5 số) và ô tô (dáng dài/vuông).</li>
+                            <li class="fragment"><span class="highlight-text">Lỗi nhận diện OCR:</span> Khắc phục lỗi đọc sai ký tự tương đồng (8 $\leftrightarrow$ B, 0 $\leftrightarrow$ D).</li>
+                            <li class="fragment"><span class="highlight-text">Quá tải & Trễ:</span> Tốc độ camera stream gửi quá nhiều frame gây nghẽn API và tốn CPU máy chủ.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 2/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 3: 6-Layer Architecture -->
+            <section data-transition="slide-in fade-out">
+                <h2>Kiến Trúc Hệ Thống Phân Tầng</h2>
+                <p style="font-size: 0.7em; color: #94a3b8; text-align: left; margin-left: 20px;">
+                    Hệ thống được đóng gói hoàn toàn bằng Docker Compose, thiết kế theo mô hình 6 lớp độc lập:
+                </p>
+                <div class="grid-3" style="font-size: 0.85em;">
+                    <div class="card">
+                        <div class="card-header" style="color: #60a5fa;">💻 Client & Gateway</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>**React Frontend**: Vite + Tailwind, giao diện kính mờ.</li>
+                            <li>**Nginx Proxy (:80)**: Định tuyến API `/api/*` và proxy ảnh S3.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header" style="color: #c084fc;">⚙️ App & Queue</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>**FastAPI Backend**: Logic nghiệp vụ, Async API.</li>
+                            <li>**Redis & RQ Worker**: Hàng đợi tác vụ OCR nền bất đồng bộ.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header" style="color: #f87171;">🗄️ Storage & Monitor</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>**3 loại DB**: PostgreSQL (giao dịch), MinIO (S3 ảnh), Qdrant (Vector).</li>
+                            <li>**Prometheus & Grafana**: Giám sát hiệu năng hệ thống.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 3/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 4: AI Model & Processing Pipeline -->
+            <section data-transition="slide-in fade-out">
+                <h2>Pipeline Xử Lý AI</h2>
+                <div class="grid-2" style="align-items: center;">
+                    <div class="card">
+                        <div class="card-header">🔍 Quy trình xử lý ảnh phương tiện</div>
+                        <div style="font-family: var(--r-code-font); font-size: 0.7em; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px; line-height: 1.8;">
+                            1. Nhận ảnh xe ra/vào cổng<br>
+                            2. YOLOv5 LP_detector phát hiện biển số<br>
+                            3. Deskew nắn thẳng góc xoay biển số<br>
+                            4. YOLOv5 LP_ocr đọc ký tự trên biển<br>
+                            5. Chuẩn hóa định dạng chuỗi ký tự<br>
+                            6. Tra cứu cơ sở dữ liệu đối khớp
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">🛠️ Tiền xử lý Deskew</div>
+                        <ul class="custom-list">
+                            <li>Xử lý các góc nghiêng của biển số trước khi nạp vào mô hình OCR.</li>
+                            <li>Tăng độ chính xác nhận diện ký tự lên **+12%** đối với các camera góc chéo.</li>
+                            <li>Tách biệt vùng ký tự dòng 1 và dòng 2 đối với biển xe máy vuông.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 4/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 5: Model Comparison & Benchmarks -->
+            <section data-transition="slide-in fade-out">
+                <h2>Đánh Giá Thực Nghiệm Hai Mô Hình (CPU)</h2>
+                <p style="font-size: 0.6em; color: #94a3b8; margin: -5px 0 10px 0;">Đo lường trên tập dữ liệu thử nghiệm chuẩn gồm 471 mẫu ảnh thực tế (153 ô tô, 318 xe máy)</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Chỉ số so sánh</th>
+                            <th>Mô hình NANO (YOLOv5n) <span class="badge">Mặc định</span></th>
+                            <th>Mô hình STANDARD (YOLOv5s/m)</th>
+                            <th>Mức độ thay đổi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Kích thước File</strong></td>
+                            <td class="cyan-text">7.40 MB</td>
+                            <td>80.64 MB</td>
+                            <td>Standard nặng hơn <strong>10.9x</strong></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tỷ lệ phát hiện (Recall)</strong></td>
+                            <td>99.15% (467/471)</td>
+                            <td class="green-text">99.36% (468/471)</td>
+                            <td>Tăng +0.21%</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Độ chính xác chuẩn hóa (Cleaned)</strong></td>
+                            <td>88.11% (415/471)</td>
+                            <td class="green-text">94.69% (446/471)</td>
+                            <td>Tăng <strong>+6.58%</strong></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tỷ lệ lỗi ký tự (Mean CER)</strong></td>
+                            <td>2.60%</td>
+                            <td class="green-text">1.35%</td>
+                            <td>Giảm nửa số lỗi (-1.25%)</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Độ trễ xử lý (Mean Latency)</strong></td>
+                            <td class="green-text">161.2 ms</td>
+                            <td>455.4 ms</td>
+                            <td>Standard chậm hơn 2.8x</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="card" style="padding: 10px 20px; font-size: 0.65em; margin-top: 5px;">
+                    💡 **Khuyến nghị:** Chọn **Nano** cho giám sát camera thời gian thực (real-time stream) nhờ độ trễ cực thấp. Chọn **Standard** cho trạm soát vé barie nhờ độ chính xác vượt trội (98.43% cho xe máy).
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 5/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 6: FrameTracker Optimization -->
+            <section data-transition="slide-in fade-out">
+                <h2>Tối Ưu Luồng Stream & Chống Quá Tải CPU</h2>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">🚀 Thuật toán FrameTracker (IoU & Centroid)</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>**Mục tiêu**: Giảm thiểu việc chạy OCR lặp đi lặp lại nhiều lần cho cùng một chiếc xe đang dừng.</li>
+                            <li>**Cơ chế**: Đo độ trùng lắp IoU và khoảng cách trọng tâm giữa các bounding box ở các frame liên tiếp. Nếu khoảng cách < 150px, gộp chung vào 1 phiên theo dõi (`track_id`).</li>
+                            <li>**Kết quả**: Chỉ kích hoạt chạy OCR khi xe di chuyển ra khỏi vùng theo dõi hoặc đã đứng yên đủ 3 frame, **giảm tải 90% tác vụ OCR dư thừa**.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">⏱️ SimpleWorker & Warm Cache</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>Mặc định RQ Worker sử dụng `fork()` làm tốn thời gian tải lại mô hình PyTorch (~2s/yêu cầu).</li>
+                            <li>Nhóm chuyển sang chế độ `SimpleWorker` đơn luồng, duy trì mô hình YOLOv5 sẵn trên RAM (Warm Cache).</li>
+                            <li>**Kết quả**: Giảm độ trễ nhận dạng nền xuống chỉ còn **100-200ms** (tốc độ nhanh gấp 10 lần).</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 6/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 7: Fuzzy Matching with Qdrant Vector DB -->
+            <section data-transition="slide-in fade-out">
+                <h2>Gợi Ý Mờ Thông Qua Qdrant Vector DB</h2>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">❓ Bài toán ký tự tương đồng</div>
+                        <ul class="custom-list">
+                            <li>Ảnh chụp camera thực tế có thể bị mờ, rung, hoặc dính bụi làm mô hình OCR đọc sai ký tự.</li>
+                            <li>Ví dụ: Biển số `51A-123.45` bị mô hình OCR đọc nhầm thành `51A-123.46`. Tìm kiếm chính xác trên SQL DB sẽ báo "Người lạ" (Stranger).</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">💡 Giải pháp Tìm kiếm Vector</div>
+                        <ul class="custom-list">
+                            <li>Đồng bộ hóa biển số đã đăng ký sang **Qdrant Vector DB** dưới dạng N-gram đặc trưng.</li>
+                            <li>Khi không khớp trong PostgreSQL, hệ thống tự động gọi Qdrant truy vấn khoảng cách Edit Distance.</li>
+                            <li>Hiển thị **top 3 biển số gợi ý gần đúng nhất** kèm tỷ lệ tương đồng để bảo vệ chọn nhanh.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 7/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 8: Timezone & Watermark Anti-Fraud -->
+            <section data-transition="slide-in fade-out">
+                <h2>Watermark Ảnh Bằng Chứng & Đồng Bộ Múi Giờ</h2>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">🛡️ Watermark đính kèm ảnh chụp</div>
+                        <ul class="custom-list">
+                            <li>Khi xe đi qua cổng, ảnh chụp xe sẽ được tự động vẽ đè (watermark) thông tin chống gian lận.</li>
+                            <li>**Nội dung**: Tên bãi đỗ xe (cấu hình động qua `.env`) và thời gian thực.</li>
+                            <li>**Thẩm mỹ**: Chữ trắng viền đổ bóng đen giúp nhìn rõ trên mọi khu vực màu sắc (chống lóa).</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">⏰ Đồng bộ múi giờ Việt Nam (GMT+7)</div>
+                        <ul class="custom-list">
+                            <li>Truyền tham số `TZ=Asia/Ho_Chi_Minh` cho toàn bộ container Docker.</li>
+                            <li>Cấu hình cấp database qua câu lệnh `ALTER DATABASE btl_db SET timezone TO 'Asia/Ho_Chi_Minh'` trong script `init.sql`.</li>
+                            <li>Đảm bảo thời gian in trên ảnh và lưu trong database khớp 100% với giờ thực tế Việt Nam.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 8/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 9: Bonus Points - Monitoring, Backup & CI/CD -->
+            <section data-transition="slide-in fade-out">
+                <h2>Điểm Cộng Hệ Thống (Bonus Features)</h2>
+                <div class="grid-3" style="font-size: 0.85em;">
+                    <div class="card">
+                        <div class="card-header" style="color: #22d3ee;">📈 Giám sát hoạt động</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>**Prometheus** thu thập metrics về độ sâu hàng đợi Redis, latency của API, độ tin cậy mô hình.</li>
+                            <li>**Grafana Dashboard** hiển thị biểu đồ trực quan lượng request và lưu lượng xe theo ngày.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header" style="color: #a78bfa;">💾 Sao lưu 3 tầng</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>Script `backup.sh` sao lưu đồng thời:
+                                1. Dữ liệu giao dịch (PostgreSQL)
+                                2. Ảnh bằng chứng (MinIO)
+                                3. Vector đặc trưng (Qdrant)
+                            </li>
+                            <li>Tự động dọn dẹp các tệp sao lưu cũ hơn 7 ngày.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header" style="color: #f472b6;">🔄 CI/CD Pipeline</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>Tích hợp **GitHub Actions** tự động kích hoạt khi push code.</li>
+                            <li>Chạy kiểm tra cú pháp ruff linter, biên dịch code frontend, build và tự động đẩy Docker image lên Docker Hub.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 9/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 10: Auto-Inference & Formatting Vietnamese Plates -->
+            <section data-transition="slide-in fade-out">
+                <h2>Tự Động Nhận Biết Xe Máy & Định Dạng Biển Số</h2>
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">🏍️ Tự động nhận diện loại xe máy/ô tô</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>Hệ thống tính toán tỷ lệ khung bao biển số `(width/height)`.</li>
+                            <li>Nếu tỷ lệ `b_width / b_height <= 2.0` (biển hình vuông), hệ thống tự động suy luận loại xe là `motorbike` (xe máy). Ngược lại là `car`.</li>
+                            <li>Giúp lưu loại xe chính xác vào database lịch sử đối với các xe lạ chưa đăng ký.</li>
+                        </ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">📝 Chuẩn hóa định dạng Việt Nam</div>
+                        <ul class="custom-list" style="font-size: 0.85em;">
+                            <li>Chuẩn hóa tất cả các biến thể đầu vào viết liền, chữ thường thành in hoa.</li>
+                            <li>Định dạng chuẩn hiển thị:
+                                - Xe máy: `72S1-4860` (4 số cũ), `29Y3-123.45` (5 số).
+                                - Ô tô: `30A-123.45` (5 số dài), `51G-123.45` (5 số ngắn).
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 10/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 11: Demo Script Walkthrough -->
+            <section data-transition="slide-in fade-out">
+                <h2>Kịch Bản Demo Hệ Thống</h2>
+                <div class="grid-2">
+                    <div class="card" style="font-size: 0.85em;">
+                        <div class="card-header">🎥 Chạy video test camera trực quan</div>
+                        <ol style="padding-left: 20px; line-height: 1.5; margin: 0;">
+                            <li>Vào trang **Live Monitor**, nhập `/app/video/test.mp4`.</li>
+                            <li>Nhấn **Bắt đầu** để xem luồng nhận diện vẽ khung biển số thời gian thực.</li>
+                            <li>Xe máy biển số `72S14860` đi qua, hệ thống nhận diện và đối khớp hiển thị thông tin chủ xe **Ngô Hương Hạnh** theo đúng định dạng xe máy **`72S1-4860`**.</li>
+                        </ol>
+                    </div>
+                    <div class="card" style="font-size: 0.85em;">
+                        <div class="card-header">📊 Dashboard Quản trị & Hạ tầng</div>
+                        <ol style="padding-left: 20px; line-height: 1.5; margin: 0;" start="4">
+                            <li>Vào trang **History** kiểm tra lịch sử quét. Click vào tên chủ xe màu xanh Cyan để mở Modal Popup xem chi tiết.</li>
+                            <li>Mở ảnh bằng chứng để xem chữ đóng dấu Watermark vị trí và thời gian thực GMT+7.</li>
+                            <li>Mở tab **Grafana** (`:3000`) và chạy script `./backup.sh` tại terminal.</li>
+                        </ol>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 11/12</span>
+                </div>
+            </section>
+
+            <!-- SLIDE 12: Thank you & Q&A -->
+            <section data-transition="zoom" style="text-align: center;">
+                <h1 style="font-size: 3em; margin-bottom: 20px;">XIN CẢM ƠN!</h1>
+                <h3 style="color: #22d3ee; font-size: 1.5em; margin-bottom: 50px;">Hội đồng thầy cô và các bạn đã lắng nghe</h3>
+                
+                <div class="card" style="max-width: 600px; margin: 0 auto; padding: 25px; text-align: center;">
+                    <div style="font-size: 1.2em; font-weight: 600; color: #a78bfa; margin-bottom: 10px;">Q&A - HỎI & ĐÁP</div>
+                    <div style="color: #94a3b8; font-size: 0.9em; line-height: 1.6;">
+                        Nhóm sẵn sàng trả lời các câu hỏi về:<br>
+                        Nhận diện bất đồng bộ (Redis Queue) • Fuzzy Vector Search (Qdrant) • Tối ưu hóa luồng Stream (FrameTracker) • Backup & Monitoring
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>VN PlateAI — Hệ thống nhận diện biển số xe</span>
+                    <span>Slide 12/12</span>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <!-- Reveal.js & Plugins JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/reveal.min.js"></script>
+    <script>
+        // Initialize Reveal.js with modern settings
+        Reveal.initialize({
+            hash: true,
+            controls: true,
+            progress: true,
+            center: true,
+            slideNumber: 'c/t',
+            transition: 'slide', // none/fade/slide/convex/concave/zoom
+            transitionSpeed: 'default',
+            backgroundTransition: 'fade',
+            width: 1100,
+            height: 700,
+            margin: 0.08,
+            minScale: 0.2,
+            maxScale: 2.0
+        });
+    </script>
+</body>
+</html>

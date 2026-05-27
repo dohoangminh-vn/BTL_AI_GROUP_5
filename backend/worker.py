@@ -14,6 +14,7 @@ from .services.storage import upload_image, upload_ndarray
 from .services.vector_search import search_similar_owners
 
 
+from .core.lp_formatter import clean_plate, format_plate
 _worker_loop = None
 
 def run_async(coro):
@@ -27,8 +28,16 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
     started_at = perf_counter()
     result = detect_from_bytes(image_bytes)
 
-    license_plate = result["license_plate"]
+    raw_lp = result["license_plate"]
+    clean_lp = clean_plate(raw_lp) if raw_lp else None
     confidence = round(result["confidence"], 4) if result["confidence"] is not None else None
+
+    inferred_vtype = None
+    bbox = result.get("bbox")
+    if bbox and len(bbox) == 4:
+        bx, by, bw, bh = bbox
+        if bh > 0 and (bw / bh) > 2.0:
+            inferred_vtype = "car"
 
     image_url = None
     owner = None
@@ -36,7 +45,7 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
     status = "unknown"
     history_id = None
 
-    if license_plate:
+    if clean_lp:
         image_url, base_name = upload_image(image_bytes, filename)
         base = base_name.rsplit(".", 1)[0]
         if result.get("annotated_image") is not None:
@@ -47,34 +56,51 @@ def process_detection_job(image_bytes: bytes, filename: str) -> dict:
         async def _db_ops():
             await init_pool()
             pool = get_pool()
-            found_owner = await find_owner(pool, license_plate)
+            found_owner = await find_owner(pool, clean_lp)
             found_status = "known" if found_owner else "stranger"
-            found_suggestions = [] if found_owner else search_similar_owners(license_plate)
+            vtype_to_save = found_owner["vehicle_type"] if found_owner else inferred_vtype
+            found_suggestions = [] if found_owner else search_similar_owners(clean_lp)
             found_history_id = await save_history(
                 pool,
-                license_plate=license_plate,
+                license_plate=clean_lp,
                 image_url=image_url,
                 confidence=confidence,
                 status=found_status,
                 owner_id=found_owner["id"] if found_owner else None,
+                vehicle_type=vtype_to_save,
             )
             return found_owner, found_status, found_history_id, found_suggestions
 
         owner, status, history_id, suggestions = run_async(_db_ops())
 
+    # Format owner and suggestions for return
+    if owner:
+        owner["license_plate"] = format_plate(owner["license_plate"], owner.get("vehicle_type"))
+    for sugg in suggestions:
+        sugg["license_plate"] = format_plate(sugg["license_plate"], sugg.get("vehicle_type"))
+
     return {
         "history_id": history_id,
         "filename": filename,
-        "license_plate": license_plate,
+        "license_plate": format_plate(raw_lp, owner.get("vehicle_type") if owner else inferred_vtype) if raw_lp else None,
         "confidence": confidence,
         "bbox": result["bbox"],
         "image_size": result["image_size"],
-        "found": license_plate is not None,
+        "found": clean_lp is not None,
         "status": status,
         "owner": dict(owner) if owner else None,
         "suggestions": suggestions,
         "image_url": image_url,
-        "all_plates": result.get("all_plates", []),
+        "all_plates": [
+            {
+                **p,
+                "license_plate": format_plate(
+                    p["license_plate"],
+                    "car" if (p.get("bbox") and len(p["bbox"]) == 4 and p["bbox"][3] > 0 and (p["bbox"][2] / p["bbox"][3]) > 2.0) else None
+                )
+            }
+            for p in result.get("all_plates", [])
+        ],
         "processing_seconds": round(perf_counter() - started_at, 4),
     }
 
@@ -120,33 +146,50 @@ def process_stream_detection_job(
     image_url = None
     history_id = None
 
-    if license_plate:
+    raw_lp = license_plate
+    clean_lp = clean_plate(raw_lp) if raw_lp else None
+
+    inferred_vtype = None
+    if bbox and len(bbox) == 4:
+        bx, by, bw, bh = bbox
+        if bh > 0 and (bw / bh) > 2.0:
+            inferred_vtype = "car"
+        else:
+            inferred_vtype = "motorbike"
+
+    if clean_lp:
         image_url, _ = upload_image(frame_bytes, "stream_capture.jpg")
 
         async def _db():
             await init_pool()
             pool = get_pool()
-            found_owner = await find_owner(pool, license_plate)
+            found_owner = await find_owner(pool, clean_lp)
             found_status = "known" if found_owner else "stranger"
+            vtype_to_save = found_owner["vehicle_type"] if found_owner else inferred_vtype
             hid = await save_history(
                 pool,
-                license_plate=license_plate,
+                license_plate=clean_lp,
                 image_url=image_url,
                 confidence=confidence,
                 status=found_status,
                 owner_id=found_owner["id"] if found_owner else None,
+                vehicle_type=vtype_to_save,
             )
             return found_owner, found_status, hid
 
         owner, status, history_id = run_async(_db())
 
+    # Format owner plate for return
+    if owner:
+        owner["license_plate"] = format_plate(owner["license_plate"], owner.get("vehicle_type"))
+
     result = {
         "type": "stream_detection",
         "history_id": history_id,
-        "license_plate": license_plate,
+        "license_plate": format_plate(raw_lp, owner.get("vehicle_type") if owner else inferred_vtype) if raw_lp else None,
         "confidence": confidence,
         "bbox": bbox,
-        "found": license_plate is not None,
+        "found": clean_lp is not None,
         "status": status,
         "owner": dict(owner) if owner else None,
         "image_url": image_url,

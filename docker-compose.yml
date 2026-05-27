@@ -6,6 +6,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-btl_db}
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin123}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -87,8 +88,12 @@ services:
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
       - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:-vn-plateai-change-me}
+      - CAMERA_OVERLAY_TEXT=${CAMERA_OVERLAY_TEXT:-7omai}
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
     ports:
       - "8000:8000"
+    volumes:
+      - ./video:/app/video
     networks:
       - btl_network
     depends_on:
@@ -119,6 +124,10 @@ services:
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ROOT_USER=${MINIO_ROOT_USER:-admin}
       - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-admin123}
+      - CAMERA_OVERLAY_TEXT=${CAMERA_OVERLAY_TEXT:-7omai}
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./video:/app/video
     networks:
       - btl_network
     depends_on:

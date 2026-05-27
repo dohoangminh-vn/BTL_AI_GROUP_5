@@ -40,6 +40,11 @@ def read_plate(yolo_license_plate, im):
             if (check_point_linear(ct[0], ct[1], l_point[0], l_point[1], r_point[0], r_point[1]) == False):
                 LP_type = "2"
 
+    # Cưỡng chế biển 1 dòng nếu tỷ lệ chiều dài / chiều cao > 2.0 (ngăn chặn chia đôi do nghiêng)
+    h_img, w_img = im.shape[:2]
+    if h_img > 0 and (w_img / h_img) > 2.0:
+        LP_type = "1"
+
     y_mean = int(int(y_sum) / len(bb_list))
     size = results.pandas().s
 

@@ -1,3 +1,6 @@
+-- Cấu hình múi giờ GMT+7 mặc định cho database
+ALTER DATABASE btl_db SET timezone TO 'Asia/Ho_Chi_Minh';
+
 CREATE TABLE IF NOT EXISTS owners (
     id              SERIAL PRIMARY KEY,
     full_name       VARCHAR(100) NOT NULL,
@@ -16,6 +19,7 @@ CREATE TABLE IF NOT EXISTS history (
     image_path      TEXT,
     confidence      FLOAT,
     status          VARCHAR(20)  DEFAULT 'stranger',
+    vehicle_type    VARCHAR(20),
     detected_at     TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -24,7 +28,7 @@ CREATE INDEX IF NOT EXISTS idx_history_detected_at   ON history(detected_at);
 CREATE INDEX IF NOT EXISTS idx_owners_license_plate  ON owners(license_plate);
 
 INSERT INTO owners (full_name, license_plate, phone, address, vehicle_type) VALUES
-    ('Nguyễn Văn An',   '51A-123.45', '0901234567', 'Hà Nội', 'car'),
-    ('Trần Thị Bình',   '29B-678.90', '0912345678', 'Hà Nội', 'car'),
-    ('Lê Hoàng Cường',  '30E-111.22', '0923456789', 'Hà Nội', 'motorbike')
+    ('Nguyễn Văn An',   '51A12345', '0901234567', 'Hà Nội', 'car'),
+    ('Trần Thị Bình',   '29B67890', '0912345678', 'Hà Nội', 'car'),
+    ('Lê Hoàng Cường',  '30E11122', '0923456789', 'Hà Nội', 'motorbike')
 ON CONFLICT (license_plate) DO NOTHING;

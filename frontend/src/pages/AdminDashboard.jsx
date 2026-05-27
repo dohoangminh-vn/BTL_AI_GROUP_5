@@ -96,6 +96,7 @@ export default function AdminDashboard() {
   const [newOwner, setNewOwner] = useState(emptyOwner);
   const [editingOwner, setEditingOwner] = useState(null);
   const [imageModal, setImageModal] = useState(null);
+  const [selectedOwnerDetail, setSelectedOwnerDetail] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [minConfidence, setMinConfidence] = useState(0);
 
@@ -154,8 +155,14 @@ export default function AdminDashboard() {
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const normQuery = q.toUpperCase().replace(/[^A-Z0-9]/g, "");
     return history.filter((item) => {
-      const matchesSearch = !q || item.license_plate?.toLowerCase().includes(q) || item.status?.toLowerCase().includes(q);
+      const matchesSearch = !q || 
+        (item.license_plate && item.license_plate.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(normQuery)) || 
+        (item.owner_name && item.owner_name.toLowerCase().includes(q)) ||
+        (item.owner_phone && item.owner_phone.includes(q)) ||
+        (item.owner_address && item.owner_address.toLowerCase().includes(q)) ||
+        item.status?.toLowerCase().includes(q);
       const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
       const matchesConfidence = !minConfidence || Number(item.confidence || 0) >= Number(minConfidence);
       return matchesSearch && matchesStatus && matchesConfidence;
@@ -165,11 +172,16 @@ export default function AdminDashboard() {
   const filteredOwners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return owners;
-    return owners.filter((owner) =>
-      [owner.full_name, owner.license_plate, owner.phone, owner.address, owner.vehicle_type]
+    const normQuery = q.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return owners.filter((owner) => {
+      const matchesText = [owner.full_name, owner.phone, owner.address, owner.vehicle_type]
         .filter(Boolean)
-        .some((value) => value.toLowerCase().includes(q)),
-    );
+        .some((value) => value.toLowerCase().includes(q));
+      const matchesPlate = owner.license_plate && 
+        (owner.license_plate.toLowerCase().includes(q) || 
+         owner.license_plate.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(normQuery));
+      return matchesText || matchesPlate;
+    });
   }, [owners, searchQuery]);
 
   const historyStats = useMemo(() => {
@@ -217,13 +229,16 @@ export default function AdminDashboard() {
       return;
     }
 
-    const header = ['id', 'detected_at', 'license_plate', 'confidence', 'status', 'image_path'];
+    const header = ['id', 'detected_at', 'license_plate', 'confidence', 'status', 'owner_name', 'owner_phone', 'owner_address', 'image_path'];
     const rows = filteredHistory.map((item) => [
       item.id,
       item.detected_at ? new Date(item.detected_at).toISOString() : '',
       item.license_plate || '',
       item.confidence ?? '',
       item.status || '',
+      item.owner_name || '',
+      item.owner_phone || '',
+      item.owner_address || '',
       item.image_path || '',
     ]);
     const csv = [header, ...rows].map((row) => row.map(csvValue).join(',')).join('\n');
@@ -242,9 +257,9 @@ export default function AdminDashboard() {
   const validatePlate = (plate) => {
     const v = plate.trim().toUpperCase();
     if (!v) return 'Biển số không được để trống';
-    if (!v.includes('-')) return "Biển số không hợp lệ — phải có dấu '-' (VD: 30A-12345, 60B6-88888)";
-    if (!/^[0-9]{2}[A-Z][0-9A-Z]?-[0-9]{3,5}(\.[0-9]{1,2})?$/.test(v))
-      return 'Biển số không đúng định dạng. VD hợp lệ: 30A-12345, 60B6-88888, 29BA-12345, 51A-123.45';
+    if (!v.includes('-')) return "Biển số không hợp lệ — phải có dấu '-' (VD: 30D-666.66, 60B6-8888)";
+    if (!/^[0-9]{2}[A-Z][0-9A-Z]{0,2}-[0-9]{3,5}(\.[0-9]{1,2})?$/.test(v))
+      return 'Biển số không đúng định dạng Việt Nam hợp lệ. VD hợp lệ: 30D-666.66, 60B6-8888, 29AG-777.77, 29Y3-036.58';
     return null;
   };
 
@@ -466,6 +481,7 @@ export default function AdminDashboard() {
                   <tr>
                     <th className="p-4 font-medium">Thời gian</th>
                     <th className="p-4 font-medium">Biển số</th>
+                    <th className="p-4 font-medium">Chủ xe</th>
                     <th className="p-4 font-medium">Độ tin cậy</th>
                     <th className="p-4 font-medium">Trạng thái</th>
                     <th className="p-4 font-medium">Ảnh</th>
@@ -473,13 +489,32 @@ export default function AdminDashboard() {
                 </thead>
                 <tbody className="divide-y divide-slate-800/50">
                   {loading ? (
-                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
+                    <tr><td colSpan="6" className="p-8 text-center text-slate-500">Đang tải dữ liệu...</td></tr>
                   ) : filteredHistory.length === 0 ? (
-                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">Chưa có lịch sử nhận diện.</td></tr>
+                    <tr><td colSpan="6" className="p-8 text-center text-slate-500">Chưa có lịch sử nhận diện.</td></tr>
                   ) : filteredHistory.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-800/30">
                       <td className="p-4 text-slate-300">{formatDate(item.detected_at)}</td>
                       <td className="p-4 font-mono font-medium text-white">{item.license_plate}</td>
+                      <td className="p-4">
+                        {item.status === 'known' && item.owner_name ? (
+                          <button
+                            onClick={() => setSelectedOwnerDetail({
+                              full_name: item.owner_name,
+                              phone: item.owner_phone,
+                              address: item.owner_address,
+                              vehicle_type: item.vehicle_type,
+                              license_plate: item.license_plate
+                            })}
+                            className="text-cyan-400 hover:text-cyan-300 font-medium hover:underline text-left"
+                            title="Bấm để xem chi tiết chủ xe"
+                          >
+                            {item.owner_name}
+                          </button>
+                        ) : (
+                          <span className="text-slate-500 font-normal italic">Chưa đăng ký</span>
+                        )}
+                      </td>
                       <td className="p-4 text-slate-300">{item.confidence ? `${(item.confidence * 100).toFixed(1)}%` : '-'}</td>
                       <td className="p-4"><span className={item.status === 'known' ? 'text-green-400' : item.status === 'stranger' ? 'text-amber-400' : 'text-slate-400'}>{item.status === 'known' ? 'Đã đăng ký' : item.status === 'stranger' ? 'Người lạ' : 'Không đọc được'}</span></td>
                       <td className="p-4">{item.image_path ? <button onClick={() => setImageModal(item.image_path)} className="text-cyan-400 hover:text-cyan-300">Xem ảnh</button> : '-'}</td>
@@ -605,6 +640,54 @@ export default function AdminDashboard() {
           <div className="relative max-w-3xl max-h-[80vh]" onClick={(e) => e.stopPropagation()}>
             <img src={imageModal} alt="Vehicle" className="max-w-full max-h-[80vh] rounded-lg shadow-2xl" />
             <button onClick={() => setImageModal(null)} className="absolute top-3 right-3 bg-slate-800/90 p-2 rounded-lg hover:bg-slate-700"><X size={20} /></button>
+          </div>
+        </div>
+      )}
+
+      {selectedOwnerDetail && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setSelectedOwnerDetail(null)}>
+          <div className="glass-card p-6 w-full max-w-sm border border-slate-700 bg-slate-900/95" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-800">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <Users className="text-cyan-400" size={20} />
+                Chi tiết chủ xe
+              </h3>
+              <button onClick={() => setSelectedOwnerDetail(null)} className="text-slate-400 hover:text-white transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="space-y-4 text-sm">
+              <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                <div className="text-xs text-slate-500 mb-0.5">Họ và tên</div>
+                <div className="text-base font-semibold text-white">{selectedOwnerDetail.full_name}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                  <div className="text-xs text-slate-500 mb-0.5">Biển số</div>
+                  <div className="text-sm font-mono font-bold text-cyan-400">{selectedOwnerDetail.license_plate}</div>
+                </div>
+                <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                  <div className="text-xs text-slate-500 mb-0.5">Loại xe</div>
+                  <div className="text-sm font-medium text-slate-200">
+                    {selectedOwnerDetail.vehicle_type === 'motorbike' ? '🏍 Xe máy' : '🚗 Ô tô'}
+                  </div>
+                </div>
+              </div>
+              <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                <div className="text-xs text-slate-500 mb-0.5">Số điện thoại</div>
+                <div className="text-sm font-medium text-slate-300">{selectedOwnerDetail.phone || 'Chưa cập nhật'}</div>
+              </div>
+              <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                <div className="text-xs text-slate-500 mb-0.5">Địa chỉ</div>
+                <div className="text-sm font-medium text-slate-300">{selectedOwnerDetail.address || 'Chưa cập nhật'}</div>
+              </div>
+            </div>
+            <button
+              onClick={() => setSelectedOwnerDetail(null)}
+              className="mt-6 w-full py-2.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-bold transition-all"
+            >
+              Đóng
+            </button>
           </div>
         </div>
       )}
