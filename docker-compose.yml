@@ -71,9 +71,6 @@ services:
 
   backend:
     image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:backend
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
     container_name: btl_backend
     environment:
       - QDRANT_HOST=qdrant
@@ -109,9 +106,6 @@ services:
 
   worker:
     image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:backend
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
     container_name: btl_worker
     command: ["rq", "worker", "detect", "--url", "redis://redis:6379/0", "--worker-class", "rq.worker.SimpleWorker"]
     environment:
@@ -143,7 +137,6 @@ services:
 
   frontend:
     image: ${DOCKERHUB_NAMESPACE:-hoangminh90}/license_plate_group5:frontend
-    build: ./frontend
     container_name: btl_frontend
     networks:
       - btl_network

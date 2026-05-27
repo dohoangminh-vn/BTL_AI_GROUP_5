@@ -227,7 +227,7 @@ Chạy:
 git clone https://github.com/dom587316/BTL_AI_GROUP_5.git
 cd BTL_AI_GROUP_5
 copy .env.example .env
-docker compose up -d --build
+docker compose up -d
 ```
 
 Sau đó truy cập:
