@@ -180,10 +180,10 @@ Hệ thống được đóng gói hoàn toàn bằng Docker với 9 dịch vụ 
 ## Giao diện
 
 ### Nhận diện từ ảnh tải lên
-![Upload ảnh](docs/screenshots/z7833195425622_ca3e740db8f4fc5cbd4b6be276a7fb1a.jpg)
+![Upload ảnh](docs/screenshots/z7872451612389_2a4f729c3ccaca29d0456f435d1109be.jpg)
 *Chọn ảnh xe và nhận kết quả biển số ngay lập tức*
 
-![Kết quả nhận diện](docs/screenshots/z7833195484284_4e67fd2d315bee0a2621e15b618fbd68.jpg)
+![Kết quả nhận diện](docs/screenshots/z7872451612443_98d212d2db5a2fe5378db30c68123b96.jpg)
 *Kết quả nhận diện biển số kèm độ tin cậy và tra cứu thông tin chủ xe*
 
 ### Camera trực tiếp
