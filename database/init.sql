@@ -1,3 +1,4 @@
+SET client_encoding = 'UTF8';
 -- Cấu hình múi giờ GMT+7 mặc định cho database
 ALTER DATABASE btl_db SET timezone TO 'Asia/Ho_Chi_Minh';
 
